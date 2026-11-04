@@ -1,9 +1,10 @@
 name: Publish
 
+# Manual only in this fork. Releases are built locally (the installer and its
+# update metadata) and uploaded by hand, so a tag push must not start a second,
+# competing build that tries to publish the same assets. Run it from the Actions
+# tab, naming a tag, to have CI build and publish one instead.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       tag:

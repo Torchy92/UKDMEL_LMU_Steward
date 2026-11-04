@@ -1,4 +1,8 @@
-# LMU Steward
+# LMU Steward — UKDMEL build
+
+> This is the **UKDMEL build** of [LMU Steward](https://github.com/misirlu13/lmu-steward), maintained for the UK Defence Masters Esports League. It is based on the original project (MIT licensed) and adds a UKDMEL section with flag state, sector yellows, cars in trouble and live driver telemetry, pop-out windows, animated flag frames and car make badges. See the [changelog](CHANGELOG.md) for what changed. Installers are on the [releases page](https://github.com/Torchy92/UKDMEL_LMU_Steward/releases).
+>
+> It reads only the game's own local data. It does not use a Steam login, a game token or any Studio 397 online service.
 
 LMU Steward is a companion desktop application for **Le Mans Ultimate (LMU)** that lets you steward races as they happen, review and replay past sessions, and track your driving career over time — all without leaving a clean, purpose-built interface.
 

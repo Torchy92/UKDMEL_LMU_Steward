@@ -1,3 +1,31 @@
+## 1.7.0 (2026-11-04)
+
+First release of the UKDMEL build, based on LMU Steward 1.6.0.
+
+### Added
+
+* **UKDMEL section** (`/live/ukdmel`): flag state, sector yellows, cars in trouble, a car state table and live driver telemetry in one place.
+* **Sector yellows** painted on the track map, whether the game flags the sector or the app finds a car stranded in it. Sector boundaries are learned from where cars change sector.
+* **Cars in trouble**: a car off the track or stopped on it is named with the turn it happened at, in a strip across every live section and in a log, with Watch and Rewatch buttons. Turns are counted by the app from the shape of the racing line and match the official numbering at Monza.
+* **Live driver telemetry** for whichever car is clicked: inputs, speed, tyres, brakes, assists, fuel and damage, plus that driver's incidents with a link to their captured trace.
+* **Pop-out windows**: double-click a card's header to open it in its own window; it snaps back when the window closes.
+* **Animated flag frame** round the live view and pop-out windows: striped yellow, pulsing red, and a few seconds of green once a flag clears. Holds still for anyone who has asked their system for reduced motion.
+* **Car make badges** beside car numbers, using the game's own badge images read from the player's installation (nothing is bundled) and the make from the game's own vehicle list.
+* Real **car numbers** from the game, fixing "#397" on every custom-team livery in multiplayer.
+* Per-car state from the game: flags, caution, invalid lap, damage, live track-limit steps, last impact, and whether a car is on track, in the pit lane or in its garage.
+* Newest incident first in the triage queue.
+
+### Changed
+
+* The auto-updater now looks at this repository's releases instead of the original project's, so an upstream release can no longer replace this build.
+* Release automation is manual in this fork (see `.github/workflows`).
+* The live-capture sidecar takes a command on stdin to stream one car's telemetry.
+
+### Known gaps
+
+* Live telemetry, pop-out windows and the make badges have been tested with synthetic data but not yet against a running session.
+* The game's yellow-flag fields have only been seen at rest, so sector yellows from the game itself are unconfirmed; app-detected yellows are the cross-check.
+
 ## 1.6.0 (2026-09-22)
 
 * Merge pull request #22 from misirlu13/epic/v1.5.1 ([8c1f39e](https://github.com/misirlu13/lmu-steward/commit/8c1f39e)), closes [#22](https://github.com/misirlu13/lmu-steward/issues/22)

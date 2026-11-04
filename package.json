@@ -18,13 +18,13 @@
     "electron-app",
     "race-data"
   ],
-  "homepage": "https://github.com/misirlu13/lmu-steward#readme",
+  "homepage": "https://github.com/Torchy92/UKDMEL_LMU_Steward#readme",
   "bugs": {
-    "url": "https://github.com/misirlu13/lmu-steward/issues"
+    "url": "https://github.com/Torchy92/UKDMEL_LMU_Steward/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/misirlu13/lmu-steward.git"
+    "url": "git+https://github.com/Torchy92/UKDMEL_LMU_Steward.git"
   },
   "license": "MIT",
   "author": {
@@ -288,8 +288,8 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "misirlu13",
-      "repo": "lmu-steward"
+      "owner": "Torchy92",
+      "repo": "UKDMEL_LMU_Steward"
     }
   },
   "collective": {

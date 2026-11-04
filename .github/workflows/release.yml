@@ -1,10 +1,12 @@
 name: Release
 
+# Manual only in this fork. semantic-release picks the next version from commit
+# messages and, with no earlier release tag to count from, would cut v1.0.0 on the
+# first push to main — and its tag would start the Publish workflow. Releases here
+# are versioned by hand (release/app/package.json) and uploaded with `gh release`.
+# Run it from the Actions tab if you want the upstream flow back.
 on:
-  push:
-    branches:
-      - main
-      - beta
+  workflow_dispatch:
 
 jobs:
   release:
