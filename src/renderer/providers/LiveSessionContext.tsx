@@ -10,6 +10,7 @@ import React, {
 import { useLocation } from 'react-router-dom';
 import { CONSTANTS } from '@constants';
 import {
+  LiveHazard,
   LiveSessionSummary,
   SessionType,
   StewardDecision,
@@ -29,6 +30,14 @@ import {
   useLiveSessionData,
 } from '../hooks/useLiveSessionData';
 import { LiveTrackMapResult, useLiveTrackMap } from '../hooks/useLiveTrackMap';
+import { LiveTrackModel, useLiveTrackModel } from '../hooks/useLiveTrackModel';
+import { useFlagFrameState } from '../hooks/useFlagFrameState';
+import { FlagFrameState } from '../utils/liveFlagState';
+import {
+  NO_SECTOR_YELLOWS,
+  SectorYellows,
+  deriveSectorYellows,
+} from '../utils/liveSectorState';
 import { useLiveSessionSegments } from '../hooks/useLiveSessionSegments';
 import {
   LiveGameCameraReading,
@@ -65,6 +74,9 @@ import {
  * type without issuing penalties against whatever was last selected.
  */
 const SHORTCUT_ROUTES = new Set(['/live', '/live/incidents']);
+
+/** One shared empty list, so an idle poll never changes the context value. */
+const NO_HAZARDS: LiveHazard[] = [];
 
 /** Where a keystroke is text the steward is writing, not a command. */
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -469,6 +481,31 @@ export interface LiveSessionContextValue {
   trackMap: LiveTrackMapResult;
 
   /**
+   * Cars off the track or stopped on it right now, and every one seen this
+   * session, newest first.
+   *
+   * Derived by the app, not reported by the game: LMU does not say who caused a
+   * yellow. Always empty in dev mode, where there are no real cars to judge.
+   */
+  hazards: LiveHazard[];
+  hazardLog: LiveHazard[];
+  /**
+   * The racing line with lap distances, corners and turn names on it. Empty
+   * until enough cars are on track to align it, and then fixed for the session.
+   */
+  trackModel: LiveTrackModel;
+  /** Where sectors 1 and 2 end, once learned. */
+  sectorBoundaries?: [number, number];
+  /** Which sectors are under yellow, and whether the game or the app says so. */
+  sectorYellows: SectorYellows;
+  /**
+   * The flag the window frame is showing: red for a stopped session, yellow for
+   * anything that would put one out, and a few seconds of green once either
+   * clears.
+   */
+  flagState: FlagFrameState;
+
+  /**
    * Every call already made in this session, indexed by the driver it concerns.
    * Keyed on the same identity the standings and incident parties use, so a
    * lookup works from either side.
@@ -562,6 +599,11 @@ export interface LiveSessionContextValue {
    * inert. Main reads `isActive` and does both in order.
    */
   onRewatchIncident: (incidentId: string) => void;
+  /**
+   * The same rewind for a moment that is not an incident: a car going off, say.
+   * Lands five seconds early on the given car, exactly as `onRewatchIncident`.
+   */
+  onRewatchMoment: (etSeconds: number, slotId?: number) => void;
   /** Put the picture back on the live edge. A no-op if it is already there. */
   onReturnToLive: () => void;
   onFlag: (incidentId: string) => void;
@@ -709,6 +751,42 @@ export const LiveSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     session.trackName,
     useFixtures || liveIndicator.state === 'live',
   );
+
+  /*
+    Hazards come from main already judged; nothing here re-derives them. Empty
+    in dev mode, where the fixture field has no real positions to judge — and a
+    fixture that raised a hazard would be a fixture inventing an accident.
+  */
+  const hazards = useMemo(
+    () => (useFixtures ? NO_HAZARDS : (liveData.hazards ?? NO_HAZARDS)),
+    [liveData.hazards, useFixtures],
+  );
+  const hazardLog = useMemo(
+    () => (useFixtures ? NO_HAZARDS : (liveData.hazardLog ?? NO_HAZARDS)),
+    [liveData.hazardLog, useFixtures],
+  );
+  const sectorBoundaries = useFixtures ? undefined : liveData.sectorBoundaries;
+
+  const trackModel = useLiveTrackModel(
+    trackMap.points,
+    standings,
+    useFixtures ? undefined : liveData.status.trackLengthMetres,
+  );
+
+  const sectorYellows = useMemo(
+    () =>
+      useFixtures
+        ? NO_SECTOR_YELLOWS
+        : deriveSectorYellows(liveData.status.sectorFlagNames, hazards),
+    [hazards, liveData.status.sectorFlagNames, useFixtures],
+  );
+
+  const flagState = useFlagFrameState({
+    phase: session.phase,
+    yellowFlagName: session.yellowFlagName,
+    sectorYellows,
+    hazardCount: hazards.length,
+  });
 
   /*
     The field breakdown behind the header's class counts and the timing view's
@@ -1326,6 +1404,17 @@ export const LiveSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     });
   }, []);
 
+  /*
+    A moment rather than an incident: the same main-side read-toggle-seek, with
+    the time and the car supplied directly. No incident to look up, so nothing
+    is held in `latest`, and the callback stays stable for the same reason the
+    others do.
+  */
+  const onRewatchMoment = useCallback((etSeconds: number, slotId?: number) => {
+    pendingFocusRef.current = undefined;
+    sendMessage(CONSTANTS.API.POST_REPLAY_REWATCH, { etSeconds, slotId });
+  }, []);
+
   const onReturnToLive = useCallback(() => {
     sendMessage(CONSTANTS.API.POST_REPLAY_RETURN_TO_LIVE);
   }, []);
@@ -1472,6 +1561,12 @@ export const LiveSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       classFilter,
       fieldByClass,
       trackMap,
+      hazards,
+      hazardLog,
+      trackModel,
+      sectorBoundaries,
+      sectorYellows,
+      flagState,
       priorCallsByDriver,
       stewardPenaltiesByDriver,
       reasoningDraft,
@@ -1490,6 +1585,7 @@ export const LiveSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       onFocusCar,
       onCycleFocus,
       onRewatchIncident,
+      onRewatchMoment,
       onReturnToLive,
       onFlag,
       onDefer,
@@ -1503,12 +1599,19 @@ export const LiveSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       counts,
       effectiveTargetSteamId,
       fieldByClass,
+      flagState,
       focusedSlotId,
       gameCamera,
+      hazardLog,
+      hazards,
       isReplayActive,
       onCycleFocus,
       onRewatchIncident,
+      onRewatchMoment,
       onReturnToLive,
+      sectorBoundaries,
+      sectorYellows,
+      trackModel,
       incidentFilterOptions,
       incidentFilters,
       incidents,

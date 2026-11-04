@@ -46,6 +46,29 @@ export const REPLAY_INCIDENT_LEAD_IN_SECONDS = 5;
 export const replayJumpTargetSeconds = (etSeconds: number): number =>
   Math.max(etSeconds - REPLAY_INCIDENT_LEAD_IN_SECONDS, 0);
 
+/**
+ * The live modules that can be opened in a window of their own.
+ *
+ * Shared, because both ends have to agree on the list: the renderer asks for one
+ * by id and main refuses anything not named here, so a malformed message cannot
+ * open an arbitrary window.
+ */
+export const POPOUT_MODULE_IDS = [
+  'track-map',
+  'car-state',
+  'alerts',
+  'flag-status',
+  'telemetry',
+  'timing-table',
+  'pressure-monitor',
+] as const;
+
+export type PopOutId = (typeof POPOUT_MODULE_IDS)[number];
+
+export const isPopOutId = (value: unknown): value is PopOutId =>
+  typeof value === 'string' &&
+  (POPOUT_MODULE_IDS as readonly string[]).includes(value);
+
 export const CONSTANTS = {
   LMU_API_BASE_URL: 'http://localhost:6397',
   LMU_DEFAULT_EXECUTABLE_PATH:
@@ -86,6 +109,33 @@ export const CONSTANTS = {
      * anything crosses IPC.
      */
     GET_LIVE_CAR_POSITIONS: 'get.live-car-positions',
+    /**
+     * Open a live module in a window of its own, or close it again.
+     *
+     * Sent by either window; main owns the windows, so main is who knows which
+     * are open. `PUSH_POPOUTS` tells every window the list whenever it changes,
+     * which is what lets a card swap back into the page the moment its window is
+     * closed, however it was closed. `GET_POPOUTS` is the same list on request,
+     * for a window that has just loaded.
+     */
+    /**
+     * Manufacturer badges, read from the player's own game install and returned
+     * as `{ [make]: dataUri }`. Never bundled: they are the game's artwork and
+     * the makers' marks, so the app reads them where they already are.
+     */
+    GET_MANUFACTURER_BADGES: 'get.manufacturer-badges',
+    POST_POPOUT_OPEN: 'post.popout-open',
+    POST_POPOUT_CLOSE: 'post.popout-close',
+    GET_POPOUTS: 'get.popouts',
+    PUSH_POPOUTS: 'push.popouts',
+    /**
+     * Which car's telemetry the sidecar streams. One car at a time: the stream is
+     * ten samples a second of everything the game knows about it, and nobody reads
+     * two traces at once. `null` stops the stream.
+     */
+    POST_TELEMETRY_WATCH: 'post.telemetry-watch',
+    /** Samples for the watched car newer than the one asked about. */
+    GET_LIVE_TELEMETRY: 'get.live-telemetry',
     GET_REPLAYS: 'get.replays',
     GET_USER_SETTINGS: 'get.user-settings',
     PUSH_USER_SETTINGS: 'push.user-settings',

@@ -20,6 +20,7 @@ import {
 import { CONSTANTS } from '@constants';
 import { CarClassBadge } from '../CarClassBadge/CarClassBadge';
 import { AiBadge } from '../Common/AiBadge';
+import { CarBadge } from '../Common/CarBadge';
 import { useApi } from '../../providers/ApiContext';
 import {
   CameraMode,
@@ -220,6 +221,7 @@ export const LiveCameraControls: React.FC<LiveCameraControlsProps> = ({
           >
             {focused ? (
               <>
+                <CarBadge brand={focused.carBrand} size={20} />
                 <Typography variant="body2" color="text.secondary">
                   #{focused.carNumber}
                 </Typography>

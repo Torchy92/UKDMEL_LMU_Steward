@@ -15,6 +15,11 @@ import { LiveIncidentContextRecord, LiveSessionData } from '@types';
 import { daytonaContactContext } from './live-incident-context.fixture';
 
 interface FakeChild extends EventEmitter {
+  stdin: EventEmitter & {
+    write: jest.Mock;
+    writable: boolean;
+    destroyed: boolean;
+  };
   stdout: EventEmitter & { setEncoding: jest.Mock };
   stderr: EventEmitter & { setEncoding: jest.Mock };
   kill: jest.Mock;
@@ -62,6 +67,11 @@ const makeChild = (): FakeChild => {
     return emitter;
   };
 
+  child.stdin = Object.assign(new EventEmitter(), {
+    write: jest.fn(),
+    writable: true,
+    destroyed: false,
+  });
   child.stdout = stream();
   child.stderr = stream();
   child.kill = jest.fn();
@@ -142,6 +152,7 @@ const RESTART_DELAY_MS = 5000;
 type Capture = {
   startLiveCapture: () => void;
   stopLiveCapture: () => void;
+  setSidecarWatch: (slotId: number | undefined) => void;
   getLiveSessionData: () => LiveSessionData;
   getLiveIncidentContextInMemory: (
     incidentId: string,
@@ -350,6 +361,84 @@ describe('live capture supervision', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+/*
+  Telling the sidecar which car to stream.
+
+  stdin is the command channel. The sidecar sends nothing for any car until it is
+  asked, so these are the whole of how the telemetry panel turns the stream on —
+  and a restarted sidecar knows nothing of the last one's instructions.
+*/
+describe('sidecar commands', () => {
+  const sent = (child: FakeChild) =>
+    child.stdin.write.mock.calls.map(([text]: [string]) => text);
+
+  it('should start a new sidecar with nothing being watched', () => {
+    expect(sent(spawned)).toEqual(['watch off\n']);
+  });
+
+  it('should ask for the car it is told to watch', () => {
+    capture.setSidecarWatch(5);
+
+    expect(sent(spawned)).toContain('watch 5\n');
+  });
+
+  it('should stop the stream when nothing is to be watched', () => {
+    capture.setSidecarWatch(5);
+    capture.setSidecarWatch(undefined);
+
+    expect(sent(spawned).at(-1)).toBe('watch off\n');
+  });
+
+  it.each([-1, 1.5, Number.NaN])(
+    'should refuse %s as a car rather than send a command that means something else',
+    (slot) => {
+      capture.setSidecarWatch(slot);
+
+      expect(sent(spawned).at(-1)).toBe('watch off\n');
+    },
+  );
+
+  it('should tell a restarted sidecar which car was being watched', () => {
+    jest.useFakeTimers();
+
+    try {
+      capture.setSidecarWatch(7);
+
+      const previousChild = spawned;
+      spawned = makeChild();
+      previousChild.emit('exit');
+      jest.advanceTimersByTime(RESTART_DELAY_MS + 1000);
+
+      expect(sent(spawned)).toEqual(['watch 7\n']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('should remember a request made before any sidecar was running', () => {
+    jest.useFakeTimers();
+
+    try {
+      capture.stopLiveCapture();
+      capture.setSidecarWatch(3);
+
+      spawned = makeChild();
+      capture.startLiveCapture();
+
+      expect(sent(spawned)).toEqual(['watch 3\n']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('should not write to a pipe that has already closed', () => {
+    spawned.stdin.writable = false;
+
+    expect(() => capture.setSidecarWatch(5)).not.toThrow();
+    expect(sent(spawned)).not.toContain('watch 5\n');
   });
 });
 

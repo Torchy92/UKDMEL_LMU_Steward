@@ -638,6 +638,26 @@ export interface LiveSessionStatus {
   yellowFlagState?: number;
   /** Server name, when hosted. Absent offline. */
   serverName?: string;
+
+  /*
+    Read from the game's REST `sessionInfo`, not shared memory, and merged in by
+    main on each poll. Absent when the REST API is unreachable. The values are
+    LMU's own strings and are carried verbatim: only "UNKNOWN" and "NONE" have
+    been observed, so no mapping is attempted.
+  */
+
+  /** Local-yellow state per sector, as LMU names it (e.g. "UNKNOWN"). */
+  sectorFlagNames?: string[];
+  /** Full-course yellow state, as LMU names it (e.g. "NONE"). */
+  yellowFlagName?: string;
+  /** Number of red lights in the start sequence. */
+  numRedLights?: number;
+  /** Scheduled lap count. LMU reports 4294967295 for "no limit"; dropped here. */
+  maxLaps?: number;
+  /** Session elapsed time, seconds. The clock replay seeks and incidents use. */
+  currentEt?: number;
+  /** Length of the lap in metres, from REST. */
+  trackLengthMetres?: number;
 }
 
 export type LiveIndicatorState = 'unavailable' | 'standby' | 'live';
@@ -905,6 +925,184 @@ export interface LiveCaptureDriver {
    */
   posX?: number;
   posZ?: number;
+
+  /*
+    Per-car state from the shared-memory telemetry block, joined on slot id by
+    the sidecar. Absent for a car with no telemetry entry (or from a sidecar
+    built before these existed) — which is not the same as clean, undamaged or
+    no points, and must not be rendered as such.
+  */
+
+  /**
+   * The game's own per-car phase: the session phase, plus 9 after the formation
+   * lap and 10 under yellow.
+   */
+  individualPhase?: number;
+  /**
+   * Live track-limit points for this car, normalised: points multiplied by the
+   * session's steps-per-point. Divide by `trackLimitStepsPerPenalty` for how
+   * close the car is to a penalty.
+   */
+  trackLimitSteps?: number;
+  /** The car's current lap is already invalid. */
+  lapInvalidated?: boolean;
+  /** Session time of the car's last impact. Absent until it has had one. */
+  lastImpactEt?: number;
+  /** Magnitude of that impact. Same scale as incident `magnitude`. */
+  lastImpactMagnitude?: number;
+  /** Worst dent rating over the car's eight zones: 0 none, 1 some, 2 more. */
+  dentSeverity?: number;
+  /** Any part other than a wheel has come off the car. */
+  detached?: boolean;
+
+  /*
+    Merged in by main from the game's REST `/rest/watch/standings`, joined on
+    `slotId`. Shared memory does not carry these in the form the app reads, and
+    REST carries them for free. All optional: absent means the REST API did not
+    answer, never "false".
+  */
+
+  /**
+   * The number on the car, as LMU's scoring reports it.
+   *
+   * The vehicle name cannot be trusted for this: every custom-team livery is
+   * named "... Custom Team 2026 #397" whatever number the driver chose, which
+   * made a whole multiplayer field read as #397.
+   */
+  carNumber?: string;
+  /** Primary flag shown to this car, as LMU names it. "GREEN" and "BLUE" seen. */
+  flagName?: string;
+  /** Whether this car has taken a full-course caution at the start/finish line. */
+  underYellow?: boolean;
+  /** LMU's own name for whether this lap and its time count, e.g. "COUNT_LAP_ONLY". */
+  countLapFlag?: string;
+  /** Whether the server is scoring this car. False in qualifying or heats it is not in. */
+  serverScored?: boolean;
+  headlights?: boolean;
+  /** Pit group; the team name unless a pit is shared. */
+  pitGroup?: string;
+  /** Rear-flap / DRS open. */
+  drsActive?: boolean;
+  /** Fuel or battery remaining, 0-1. */
+  fuelFraction?: number;
+  /**
+   * The car's make as the game's own vehicle list names it ("Corvette",
+   * "Aston Martin"), spelled to match the game's badge files. Absent for a car
+   * the list does not know, such as a custom livery.
+   */
+  manufacturer?: string;
+  /**
+   * Lateral position against the centre path, and the track edge on the car's
+   * side of it, both in metres. The car is off the surface when the first
+   * exceeds the second in magnitude. From REST for every car, every poll.
+   */
+  pathLateral?: number;
+  trackEdge?: number;
+  /** The sector the game says the car is in, 1-3. */
+  restSector?: 1 | 2 | 3;
+}
+
+/**
+ * Why a car was flagged as a hazard.
+ *
+ * Derived by the app from every car's position, speed and track edge — the game
+ * does not say who caused a yellow, and its own sector flags have never been
+ * seen to change. Two causes are distinguished: the car is beyond the track edge
+ * and slow, or it is stationary on the surface.
+ */
+export type LiveHazardKind = 'off-track' | 'stopped';
+
+export interface LiveHazard {
+  /** Stable for the life of the hazard: session, slot and the time it began. */
+  id: string;
+  slotId: number;
+  driverName: string;
+  carNumber: string;
+  kind: LiveHazardKind;
+  /** Where the car was when the hazard began, metres around the lap. */
+  lapDist: number;
+  /** Sector 1-3 from the learned boundaries or the game's own report. */
+  sector?: 1 | 2 | 3;
+  /**
+   * Session time the condition first held, which is when the car went off — not
+   * when the app was sure enough to say so. What a rewatch seeks to.
+   */
+  etStart: number;
+  /** Session time it cleared. Absent while it is still happening. */
+  etEnd?: number;
+  active: boolean;
+}
+
+/**
+ * One telemetry sample for the car being watched, about ten a second.
+ *
+ * Wheel arrays run front-left, front-right, rear-left, rear-right. Units are
+ * the game's own except where the field says otherwise: temperatures in °C,
+ * pressures in kPa, speed in kph.
+ */
+export interface LiveTelemetrySample {
+  /** Sequence number from main, so a poll can ask for "anything newer". */
+  n: number;
+  slotId: number;
+  /** Session elapsed time, seconds. */
+  et: number;
+  lap: number;
+  speedKph: number;
+  /** -1 reverse, 0 neutral, 1+ forward. */
+  gear: number;
+  rpm: number;
+  maxRpm: number;
+  /** Driver inputs as pressed, 0-1, steering -1..1. */
+  throttle: number;
+  brake: number;
+  steering: number;
+  clutch: number;
+  /** After traction control, ABS, rev limiting and the rest. */
+  filteredThrottle: number;
+  filteredBrake: number;
+  waterTemp: number;
+  oilTemp: number;
+  fuel: number;
+  fuelCapacity: number;
+  absActive: boolean;
+  tcActive: boolean;
+  speedLimiter: boolean;
+  abs: number;
+  absMax: number;
+  tc: number;
+  tcMax: number;
+  tcSlip: number;
+  tcCut: number;
+  /** Fraction of braking on the rear axle. */
+  brakeBias: number;
+  lapInvalidated: boolean;
+  /** Seconds against the car's own best lap at this point. */
+  deltaBest: number;
+  /** Battery state of charge and virtual energy, where the car has them. */
+  soc: number;
+  virtualEnergy: number;
+  /** Lateral and longitudinal acceleration in g. */
+  gLat: number;
+  gLong: number;
+  /** Time gaps to the car ahead and behind. Meaningless when there is none. */
+  gapAhead: number;
+  gapBehind: number;
+  compoundFront: string;
+  compoundRear: string;
+  /** Per wheel: left, centre and right across the tyre. */
+  tyreTempsC: number[][];
+  tyrePressureKpa: number[];
+  /** As the game reports it. Which end of 0-1 is new is the game's to say. */
+  tyreWear: number[];
+  brakeTempC: number[];
+  wheelDetached: boolean[];
+  wheelFlat: boolean[];
+  /** Dent severity at eight points around the car: 0 none, 1 some, 2 more. */
+  dents: number[];
+  lastImpactEt: number;
+  lastImpactMagnitude: number;
+  detached: boolean;
+  overheating: boolean;
 }
 
 /**
@@ -975,6 +1173,17 @@ export interface LiveSessionData {
   incidents: LiveCaptureIncident[];
   trackLimitStepsPerPenalty?: number;
   battles: LivePressureBattle[];
+  /** Cars that are off the track or stopped on it right now. */
+  hazards?: LiveHazard[];
+  /** Everything detected this session, newest first, resolved ones included. */
+  hazardLog?: LiveHazard[];
+  /**
+   * Where sector 1 and sector 2 end, in metres around the lap.
+   *
+   * Learned from where cars are when the game says they change sector, because
+   * the game never states them. Absent until the estimate has settled.
+   */
+  sectorBoundaries?: [number, number];
   /**
    * The session's persisted key.
    *

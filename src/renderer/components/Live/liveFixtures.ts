@@ -358,6 +358,11 @@ export interface LiveStanding {
   classPosition: number;
   displayName: string;
   carNumber: string;
+  /**
+   * The car's make, spelled as the game's badge files are. Absent when it could
+   * not be worked out, in which case no badge is drawn.
+   */
+  carBrand?: string;
   carClass: string;
   gapToLeader: string;
   /**
@@ -391,6 +396,41 @@ export interface LiveStanding {
   /** Raw `mPitState`, shown only as detail. Undocumented values fall through. */
   pitState?: number;
   isAiDriver?: boolean;
+
+  /*
+    From the game's REST standings. Absent means REST did not answer, never
+    "no flag" — so a missing value must not render as a green car.
+  */
+
+  /** Primary flag shown to the car, as LMU names it. "GREEN" and "BLUE" seen. */
+  flagName?: string;
+  /** Has taken a full-course caution at the start/finish line. */
+  underYellow?: boolean;
+  /** LMU's own name for whether this lap and its time count. */
+  countLapFlag?: string;
+  /** Whether the server is scoring this car. */
+  serverScored?: boolean;
+
+  /*
+    From the telemetry block via the sidecar. Absent means the car had no
+    telemetry entry, never "clean" — so none of these may be defaulted.
+  */
+
+  /** Metres round the lap, as the game reports it. */
+  lapDist?: number;
+  /** Fuel or battery remaining, 0-1. */
+  fuelFraction?: number;
+  /** Live track-limit steps, normalised; compare with `trackLimitStepsPerPenalty`. */
+  trackLimitSteps?: number;
+  /** The current lap is already invalid. */
+  lapInvalidated?: boolean;
+  /** Session time and size of the car's last impact; absent until it has had one. */
+  lastImpactEt?: number;
+  lastImpactMagnitude?: number;
+  /** Worst dent over eight zones: 0 none, 1 some, 2 more. */
+  dentSeverity?: number;
+  /** A part other than a wheel has come off. */
+  detached?: boolean;
 
   /**
    * Where the car is, in the same world metres as the track map geometry.
@@ -444,6 +484,17 @@ export interface LiveSessionState {
   raining?: number;
   /** Average wetness on the racing line, 0–1. */
   avgPathWetness?: number;
+
+  /*
+    Flag state from the game's REST sessionInfo. LMU's own strings, carried
+    verbatim: only "UNKNOWN" (sectors) and "NONE" (full course) have been seen,
+    so nothing here maps them to meanings.
+  */
+  sectorFlagNames?: string[];
+  yellowFlagName?: string;
+  numRedLights?: number;
+  /** Scheduled lap count, when the session has one. */
+  maxLaps?: number;
 }
 
 const drivers: Record<string, LiveDriverRef> = {

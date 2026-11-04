@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Box, Chip, Paper, Stack, Typography } from '@mui/material';
+import { PopOutCard } from '../../components/Common/PopOutCard';
 import { LivePressureMonitor } from '../../components/Live/LivePressureMonitor';
 import { LiveTimingTable } from '../../components/Live/LiveTimingTable';
 import { LiveTrackMap } from '../../components/Live/LiveTrackMap';
@@ -39,9 +40,20 @@ export const LiveTiming: React.FC = () => {
     focusedSlotId,
     liveIndicator,
     useFixtures,
+    hazards,
+    trackModel,
+    sectorBoundaries,
+    sectorYellows,
     onChangeClassFilter,
     onFocusCar,
   } = useLiveSession();
+
+  // Which cars to ring on the map. Rebuilt only when the hazards change, not on
+  // the 5 Hz position tick this view re-renders at.
+  const hazardSlotIds = useMemo(
+    () => new Set(hazards.map((hazard) => hazard.slotId)),
+    [hazards],
+  );
 
   /*
     Off in dev mode. The renderer runs on its own fixtures there, so there are
@@ -173,12 +185,14 @@ export const LiveTiming: React.FC = () => {
           gridAutoRows: { xs: 'minmax(360px, auto)', lg: 'minmax(0, 1fr)' },
         }}
       >
-        <LiveTimingTable
-          standings={standings}
-          visibleStandings={visibleStandings}
-          session={session}
-          onFocusCar={onFocusCar}
-        />
+        <PopOutCard id="timing-table" title="Timing">
+          <LiveTimingTable
+            standings={standings}
+            visibleStandings={visibleStandings}
+            session={session}
+            onFocusCar={onFocusCar}
+          />
+        </PopOutCard>
 
         <Box
           sx={{
@@ -192,27 +206,36 @@ export const LiveTiming: React.FC = () => {
           }}
         >
           <Box sx={{ minHeight: { xs: 220, lg: 0 } }}>
-            <LivePressureMonitor
-              battles={battles}
-              standings={standings}
-              classFilter={classFilter}
-              focusedSlotId={focusedSlotId}
-              onFocusCar={onFocusCar}
-            />
+            <PopOutCard id="pressure-monitor" title="Pressure Monitor">
+              <LivePressureMonitor
+                battles={battles}
+                standings={standings}
+                classFilter={classFilter}
+                focusedSlotId={focusedSlotId}
+                onFocusCar={onFocusCar}
+              />
+            </PopOutCard>
           </Box>
 
           <Box sx={{ minHeight: { xs: 300, lg: 0 } }}>
-            <LiveTrackMap
-              points={trackMap.points}
-              pitPoints={trackMap.pitPoints}
-              state={trackMap.state}
-              error={trackMap.error}
-              visibleStandings={positioned.standings}
-              classFilter={classFilter}
-              focusedSlotId={focusedSlotId}
-              positionsFromFastFeed={positioned.fromFastFeed}
-              onFocusCar={onFocusCar}
-            />
+            <PopOutCard id="track-map" title="Track Map">
+              <LiveTrackMap
+                points={trackMap.points}
+                pitPoints={trackMap.pitPoints}
+                state={trackMap.state}
+                error={trackMap.error}
+                visibleStandings={positioned.standings}
+                classFilter={classFilter}
+                focusedSlotId={focusedSlotId}
+                positionsFromFastFeed={positioned.fromFastFeed}
+                onFocusCar={onFocusCar}
+                trackModel={trackModel}
+                trackLength={trackModel.trackLength}
+                sectorBoundaries={sectorBoundaries}
+                sectorYellows={sectorYellows}
+                hazardSlotIds={hazardSlotIds}
+              />
+            </PopOutCard>
           </Box>
         </Box>
       </Box>

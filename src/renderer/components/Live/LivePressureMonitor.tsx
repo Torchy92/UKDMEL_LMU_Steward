@@ -13,6 +13,8 @@ import BoltIcon from '@mui/icons-material/Bolt';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined';
 import { CarClassBadge } from '../CarClassBadge/CarClassBadge';
+import { CarBadge } from '../Common/CarBadge';
+import { POPOUT_HANDLE_HINT } from '../Common/PopOutCard';
 import { LivePressureBattle, LiveStanding } from './liveFixtures';
 
 /** Nothing to show. Never a zero. */
@@ -156,6 +158,7 @@ const PressureCarCell: React.FC<{
           </IconButton>
         </span>
       </Tooltip>
+      <CarBadge brand={standing.carBrand} size={16} />
       <Typography
         variant="body2"
         fontWeight={700}
@@ -385,6 +388,8 @@ const LivePressureMonitorComponent: React.FC<LivePressureMonitorProps> = ({
       }}
     >
       <Stack
+        data-popout-handle=""
+        title={POPOUT_HANDLE_HINT}
         direction="row"
         alignItems="center"
         spacing={1}

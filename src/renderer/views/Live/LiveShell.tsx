@@ -3,6 +3,8 @@ import { Box, Chip, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import SensorsOffIcon from '@mui/icons-material/SensorsOff';
 import { ViewHeader } from '../../components/Common/ViewHeader';
+import { FlagFrame } from '../../components/Common/FlagFrame';
+import { LiveHazardStrip } from '../../components/Live/LiveHazardAlerts';
 import { LiveNavRail } from '../../components/Live/LiveNavRail';
 import { LiveSessionHeader } from '../../components/Live/LiveSessionHeader';
 import {
@@ -13,6 +15,7 @@ import {
   LiveSessionProvider,
   useLiveSession,
 } from '../../providers/LiveSessionContext';
+import { ManufacturerBadgeProvider } from '../../providers/ManufacturerBadgeContext';
 import {
   LiveSessionPhase,
   liveSegmentLabel,
@@ -47,6 +50,11 @@ const LiveShellBody: React.FC = () => {
     isReviewingRecord,
     selectedSegment,
     onCycleFocus,
+    hazards,
+    trackModel,
+    flagState,
+    onFocusCar,
+    onRewatchMoment,
     /*
       Resolved in the provider, not here. The same condition decides whether the
       bar exists, whether the poll that keeps it honest runs, and how much room
@@ -224,16 +232,37 @@ const LiveShellBody: React.FC = () => {
         driverCount={standings.length}
       />
 
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 2,
-          gridTemplateColumns: { xs: '1fr', lg: '92px minmax(0, 1fr)' },
-          alignItems: 'stretch',
-          mb: 3,
-        }}
-      >
-        {/*
+      {/*
+        Between the session strip and the sections, on every section: a car going
+        off is the one thing a steward must not miss whichever screen they are on.
+        Draws nothing while nobody is in trouble. Its height comes out of the
+        section area below only while it is showing, which is rare and brief.
+      */}
+      <LiveHazardStrip
+        hazards={hazards}
+        turnFor={trackModel.turnFor}
+        canWatch={canDriveCamera}
+        onFocusCar={onFocusCar}
+        onRewatch={onRewatchMoment}
+      />
+
+      {/*
+        The window's frame. Laid over the rail and the section rather than round
+        the whole page, because that is the part of the screen a steward is
+        looking at when a flag comes out — and outside the content's box, so a
+        flag appearing moves nothing.
+      */}
+      <FlagFrame state={flagState}>
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 2,
+            gridTemplateColumns: { xs: '1fr', lg: '92px minmax(0, 1fr)' },
+            alignItems: 'stretch',
+            mb: 3,
+          }}
+        >
+          {/*
           The badge counts incidents with no decision record at all. Flagged,
           deferred and decided ones are all things the steward has already
           touched; a badge that kept counting them would never clear, and a
@@ -244,30 +273,31 @@ const LiveShellBody: React.FC = () => {
           opened practice must not have it go quiet while the race fills up
           behind them.
         */}
-        <LiveNavRail badges={{ '/live/incidents': liveUnreviewedCount }} />
+          <LiveNavRail badges={{ '/live/incidents': liveUnreviewedCount }} />
 
-        {/*
+          {/*
           The section owns its own internal layout; the shell only decides how
           much of the window it gets. Sections render at `height: 100%` inside
           this box on a wide screen and flow naturally on a narrow one.
         */}
-        <Box
-          sx={{
-            minWidth: 0,
-            boxSizing: 'border-box',
-            // The subtraction accounts for the app bar, the view header and
-            // the session strip above; the camera bar is fixed to the bottom
-            // of the window, so it comes off the same total.
-            height: {
-              xs: 'auto',
-              lg: `calc(100vh - ${372 + (canDriveCamera ? LIVE_CAMERA_BAR_HEIGHT : 0)}px)`,
-            },
-            minHeight: { lg: 460 },
-          }}
-        >
-          <Outlet />
+          <Box
+            sx={{
+              minWidth: 0,
+              boxSizing: 'border-box',
+              // The subtraction accounts for the app bar, the view header and
+              // the session strip above; the camera bar is fixed to the bottom
+              // of the window, so it comes off the same total.
+              height: {
+                xs: 'auto',
+                lg: `calc(100vh - ${372 + (canDriveCamera ? LIVE_CAMERA_BAR_HEIGHT : 0)}px)`,
+              },
+              minHeight: { lg: 460 },
+            }}
+          >
+            <Outlet />
+          </Box>
         </Box>
-      </Box>
+      </FlagFrame>
 
       {canDriveCamera ? (
         <LiveCameraControls
@@ -294,6 +324,8 @@ const LiveShellBody: React.FC = () => {
  */
 export const LiveShell: React.FC = () => (
   <LiveSessionProvider>
-    <LiveShellBody />
+    <ManufacturerBadgeProvider>
+      <LiveShellBody />
+    </ManufacturerBadgeProvider>
   </LiveSessionProvider>
 );

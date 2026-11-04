@@ -14,6 +14,9 @@ import {
 } from '@mui/material';
 import { CarClassBadge } from '../CarClassBadge/CarClassBadge';
 import { AiBadge } from '../Common/AiBadge';
+import { CarBadge } from '../Common/CarBadge';
+import { POPOUT_HANDLE_HINT } from '../Common/PopOutCard';
+import { LiveCarStateChips } from './LiveCarStateChips';
 import {
   LivePitStatus,
   LiveSectorTimes,
@@ -223,6 +226,8 @@ const LiveTimingTableComponent: React.FC<LiveTimingTableProps> = ({
       }}
     >
       <Stack
+        data-popout-handle=""
+        title={POPOUT_HANDLE_HINT}
         direction="row"
         alignItems="center"
         spacing={1}
@@ -328,6 +333,7 @@ const LiveTimingTableComponent: React.FC<LiveTimingTableProps> = ({
                 </TableCell>
                 <TableCell>
                   <Stack direction="row" alignItems="center" spacing={0.75}>
+                    <CarBadge brand={standing.carBrand} />
                     <Typography
                       variant="body2"
                       color="text.secondary"
@@ -339,6 +345,7 @@ const LiveTimingTableComponent: React.FC<LiveTimingTableProps> = ({
                       {standing.displayName}
                     </Typography>
                     {standing.isAiDriver ? <AiBadge /> : null}
+                    <LiveCarStateChips standing={standing} />
                     {standing.outstandingPenalties > 0 ? (
                       <Tooltip title="Penalties the game is making this driver serve">
                         <Chip
@@ -383,7 +390,11 @@ const LiveTimingTableComponent: React.FC<LiveTimingTableProps> = ({
                 />
                 <TableCell>
                   <Tooltip
-                    title={pitStateHint(standing.pitStatus, standing.pitState)}
+                    title={`${pitStateHint(standing.pitStatus, standing.pitState)}${
+                      standing.countLapFlag
+                        ? ` Lap counting: ${standing.countLapFlag}.`
+                        : ''
+                    }`}
                   >
                     <Typography
                       variant="caption"

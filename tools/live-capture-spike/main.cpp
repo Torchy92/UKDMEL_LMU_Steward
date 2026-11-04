@@ -15,6 +15,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -23,6 +24,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 // Our own declaration of LMU's shared memory layout, not the SDK header. That
@@ -1125,7 +1127,10 @@ void EmitStandingsJson() {
         // it, so it is left out of a row that goes out 104 times a second.
         "\"pitState\":%u,\"inGarageStall\":%s,"
         "\"timeBehindNext\":%.3f,\"lapsBehindNext\":%ld,"
-        "\"qualification\":%ld,\"posX\":%.1f,\"posZ\":%.1f}",
+        "\"qualification\":%ld,\"posX\":%.1f,\"posZ\":%.1f,"
+        // The game's own per-car phase: the session phase, plus 9 after the
+        // formation lap and 10 under yellow. Scoring has it for every car.
+        "\"individualPhase\":%u",
         first ? "" : ",", v.mID,
         static_cast<unsigned long long>(v.mSteamID),
         JsonEscape(FixedString(v.mDriverName, sizeof(v.mDriverName))).c_str(),
@@ -1144,12 +1149,224 @@ void EmitStandingsJson() {
         v.mTimeIntoLap, v.mEstimatedLapTime,
         static_cast<unsigned>(v.mPitState), v.mInGarageStall ? "true" : "false",
         v.mTimeBehindNext, v.mLapsBehindNext,
-        v.mQualification, v.mPos.x, v.mPos.z);
+        v.mQualification, v.mPos.x, v.mPos.z,
+        static_cast<unsigned>(v.mIndividualPhase));
+
+    // Per-car state that lives only in the telemetry block, joined on slot id.
+    // Appended only when the car has an entry: a car with no telemetry reads as
+    // absent rather than as a clean lap with no damage and no track-limit
+    // points, which would be a claim the game never made.
+    const TelemInfoV01* telem = nullptr;
+    for (int t = 0; t < gLocal.telemetry.activeVehicles && t < 104; ++t) {
+      if (gLocal.telemetry.telemInfo[t].mID == v.mID) {
+        telem = &gLocal.telemetry.telemInfo[t];
+        break;
+      }
+    }
+    if (telem) {
+      unsigned char worstDent = 0;
+      for (int d = 0; d < 8; ++d) {
+        if (telem->mDentSeverity[d] > worstDent) {
+          worstDent = telem->mDentSeverity[d];
+        }
+      }
+      out += FormatJson(
+          ",\"trackLimitSteps\":%u,\"lapInvalidated\":%s,"
+          "\"lastImpactEt\":%.3f,\"lastImpactMagnitude\":%.1f,"
+          "\"dentSeverity\":%u,\"detached\":%s",
+          static_cast<unsigned>(telem->mTrackLimitsSteps),
+          telem->mLapInvalidated ? "true" : "false",
+          telem->mLastImpactET, telem->mLastImpactMagnitude,
+          static_cast<unsigned>(worstDent),
+          telem->mDetached ? "true" : "false");
+    }
+    out += "}";
 
     first = false;
   }
 
   out += "]}";
+  EmitJson(out);
+}
+
+// ---------------------------------------------------------------------------
+// Live telemetry for one car.
+//
+// The standings row goes out for every car once a second, which is far too slow
+// to read a driver's inputs from. The app asks for one car instead — a line on
+// stdin, `watch <slot>` or `watch off` — and gets that car's telemetry at about
+// ten samples a second. One car because that is all anyone reads at a time, and
+// because ten rows a second for the whole field would be a constant cost paid
+// for a feature that is mostly not in use.
+// ---------------------------------------------------------------------------
+
+// Written by the command reader, read by the capture loop. -1 is "nobody".
+std::atomic<long> gWatchSlot{-1};
+// Session time of the last sample sent, so the rate is set by the game's own
+// clock and not by how fast this loop happens to turn.
+double gLastWatchEt = -1e9;
+constexpr double kWatchIntervalSeconds = 0.099;
+
+void HandleCommand(const std::string& line) {
+  if (line.rfind("watch ", 0) != 0) {
+    return;
+  }
+  const std::string arg = line.substr(6);
+  gLastWatchEt = -1e9;
+  if (arg == "off") {
+    gWatchSlot.store(-1);
+    return;
+  }
+  char* end = nullptr;
+  const long slot = std::strtol(arg.c_str(), &end, 10);
+  // A malformed slot stops the stream rather than guessing at a car.
+  gWatchSlot.store(end != arg.c_str() && slot >= 0 ? slot : -1);
+}
+
+// Reads commands until stdin closes. A byte at a time, because commands are rare
+// and short, and a blocking read on its own thread is all this needs.
+void CommandReaderLoop() {
+  const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+  if (input == nullptr || input == INVALID_HANDLE_VALUE) {
+    return;
+  }
+  std::string line;
+  char ch = 0;
+  DWORD read = 0;
+  while (ReadFile(input, &ch, 1, &read, nullptr) && read == 1) {
+    if (ch == '\n') {
+      HandleCommand(line);
+      line.clear();
+    } else if (ch != '\r' && line.size() < 64) {
+      line += ch;
+    }
+  }
+}
+
+std::string Bool(bool value) { return value ? "true" : "false"; }
+
+// A four-wheel array, front-left, front-right, rear-left, rear-right.
+template <typename Fn>
+std::string WheelArray(const TelemInfoV01& t, Fn value) {
+  std::string out = "[";
+  for (int w = 0; w < 4; ++w) {
+    out += FormatJson(w == 0 ? "%.2f" : ",%.2f", value(t.mWheel[w]));
+  }
+  return out + "]";
+}
+
+void EmitWatchedTelemetry() {
+  const long slot = gWatchSlot.load();
+  if (slot < 0) {
+    return;
+  }
+
+  const SharedMemoryTelemetryData& telemetry = gLocal.telemetry;
+  const TelemInfoV01* found = nullptr;
+  for (int i = 0; i < telemetry.activeVehicles && i < 104; ++i) {
+    if (telemetry.telemInfo[i].mID == slot) {
+      found = &telemetry.telemInfo[i];
+      break;
+    }
+  }
+  if (!found) {
+    return;
+  }
+  const TelemInfoV01& t = *found;
+
+  // The clock going backwards is a new session, not a long wait.
+  if (t.mElapsedTime >= gLastWatchEt &&
+      t.mElapsedTime - gLastWatchEt < kWatchIntervalSeconds) {
+    return;
+  }
+  gLastWatchEt = t.mElapsedTime;
+
+  const double speedMps = std::sqrt(t.mLocalVel.x * t.mLocalVel.x +
+                                    t.mLocalVel.y * t.mLocalVel.y +
+                                    t.mLocalVel.z * t.mLocalVel.z);
+  constexpr double kGravity = 9.80665;
+
+  // Wheel temperatures arrive in Kelvin as left, centre, right across the tyre.
+  std::string tyreTemps = "[";
+  for (int w = 0; w < 4; ++w) {
+    tyreTemps += FormatJson(
+        w == 0 ? "[%.1f,%.1f,%.1f]" : ",[%.1f,%.1f,%.1f]",
+        t.mWheel[w].mTemperature[0] - 273.15,
+        t.mWheel[w].mTemperature[1] - 273.15,
+        t.mWheel[w].mTemperature[2] - 273.15);
+  }
+  tyreTemps += "]";
+
+  std::string detached = "[";
+  std::string flat = "[";
+  for (int w = 0; w < 4; ++w) {
+    detached += (w ? "," : "") + Bool(t.mWheel[w].mDetached);
+    flat += (w ? "," : "") + Bool(t.mWheel[w].mFlat);
+  }
+  detached += "]";
+  flat += "]";
+
+  std::string dents = "[";
+  for (int d = 0; d < 8; ++d) {
+    dents += FormatJson(d == 0 ? "%u" : ",%u",
+                        static_cast<unsigned>(t.mDentSeverity[d]));
+  }
+  dents += "]";
+
+  std::string out = FormatJson(
+      "{\"type\":\"telemetry\",\"slotId\":%ld,\"et\":%.3f,\"lap\":%ld,"
+      "\"speedKph\":%.1f,\"gear\":%ld,\"rpm\":%.0f,\"maxRpm\":%.0f,"
+      "\"throttle\":%.3f,\"brake\":%.3f,\"steering\":%.3f,\"clutch\":%.3f,"
+      "\"filteredThrottle\":%.3f,\"filteredBrake\":%.3f,"
+      "\"waterTemp\":%.1f,\"oilTemp\":%.1f,"
+      "\"fuel\":%.2f,\"fuelCapacity\":%.1f,",
+      t.mID, t.mElapsedTime, t.mLapNumber, speedMps * 3.6, t.mGear,
+      t.mEngineRPM, t.mEngineMaxRPM, t.mUnfilteredThrottle, t.mUnfilteredBrake,
+      t.mUnfilteredSteering, t.mUnfilteredClutch, t.mFilteredThrottle,
+      t.mFilteredBrake, t.mEngineWaterTemp, t.mEngineOilTemp, t.mFuel,
+      t.mFuelCapacity);
+
+  out += FormatJson(
+      "\"absActive\":%s,\"tcActive\":%s,\"speedLimiter\":%s,"
+      "\"abs\":%u,\"absMax\":%u,\"tc\":%u,\"tcMax\":%u,"
+      "\"tcSlip\":%u,\"tcCut\":%u,\"brakeBias\":%.3f,"
+      "\"lapInvalidated\":%s,\"deltaBest\":%.3f,"
+      "\"soc\":%.3f,\"virtualEnergy\":%.3f,"
+      "\"gLat\":%.2f,\"gLong\":%.2f,"
+      "\"gapAhead\":%.3f,\"gapBehind\":%.3f,",
+      Bool(t.mABSActive).c_str(), Bool(t.mTCActive).c_str(),
+      Bool(t.mSpeedLimiterActive).c_str(), static_cast<unsigned>(t.mABS),
+      static_cast<unsigned>(t.mABSMax), static_cast<unsigned>(t.mTC),
+      static_cast<unsigned>(t.mTCMax), static_cast<unsigned>(t.mTCSlip),
+      static_cast<unsigned>(t.mTCCut), t.mRearBrakeBias,
+      Bool(t.mLapInvalidated).c_str(), t.mDeltaBest, t.mSoC,
+      t.mVirtualEnergy, t.mLocalAccel.x / kGravity,
+      -t.mLocalAccel.z / kGravity, t.mTimeGapCarAhead, t.mTimeGapCarBehind);
+
+  out += FormatJson(
+      "\"compoundFront\":\"%s\",\"compoundRear\":\"%s\",",
+      JsonEscape(FixedString(t.mFrontTireCompoundName,
+                             sizeof(t.mFrontTireCompoundName)))
+          .c_str(),
+      JsonEscape(FixedString(t.mRearTireCompoundName,
+                             sizeof(t.mRearTireCompoundName)))
+          .c_str());
+
+  out += "\"tyreTempsC\":" + tyreTemps;
+  out += ",\"tyrePressureKpa\":" +
+         WheelArray(t, [](const TelemWheelV01& w) { return w.mPressure; });
+  out += ",\"tyreWear\":" +
+         WheelArray(t, [](const TelemWheelV01& w) { return w.mWear; });
+  out += ",\"brakeTempC\":" +
+         WheelArray(t, [](const TelemWheelV01& w) { return w.mBrakeTemp; });
+  out += ",\"wheelDetached\":" + detached + ",\"wheelFlat\":" + flat;
+  out += ",\"dents\":" + dents;
+  out += FormatJson(
+      ",\"lastImpactEt\":%.3f,\"lastImpactMagnitude\":%.1f,"
+      "\"detached\":%s,\"overheating\":%s}",
+      t.mLastImpactET, t.mLastImpactMagnitude, Bool(t.mDetached).c_str(),
+      Bool(t.mOverheating).c_str());
+
   EmitJson(out);
 }
 
@@ -1293,6 +1510,10 @@ int main(int argc, char* argv[]) {
   }
   if (!gJsonMode) {
     std::printf("\nAttached to LMU pid %lu\n", pid);
+  } else {
+    // The app's commands. Detached rather than joined: it ends when stdin does,
+    // and the process exits long before anything needs it to be tidy.
+    std::thread(CommandReaderLoop).detach();
   }
 
   if (!InitCooperativeLock()) {
@@ -1445,6 +1666,7 @@ int main(int argc, char* argv[]) {
     // Capture before parsing the stream, so the frame nearest an incident that
     // arrives on this tick is already in the buffer when it is anchored.
     CaptureFrame();
+    EmitWatchedTelemetry();
     ReportResultsStream();
     TrackSessionState();
     FlushPendingContexts(gLocal.scoring.scoringInfo.mCurrentET);

@@ -37,7 +37,9 @@ const normalizeExecutablePath = (candidatePath: string): string => {
   return path.join(trimmedPath, LMU_EXECUTABLE_FILE_NAME);
 };
 
-const getConfiguredLmuExecutablePath = async (): Promise<string | null> => {
+export const getConfiguredLmuExecutablePath = async (): Promise<
+  string | null
+> => {
   const settings = await readUserSettings();
 
   for (const key of LMU_EXECUTABLE_KEYS) {

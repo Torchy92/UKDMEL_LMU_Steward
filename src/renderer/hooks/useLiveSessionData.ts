@@ -7,6 +7,7 @@ import {
   SessionType,
 } from '@types';
 import { sendMessage } from '../utils/postMessage';
+import { resolveCarBrand } from '../utils/carBrand';
 import { useApi } from '../providers/ApiContext';
 import {
   LiveIncident,
@@ -79,10 +80,30 @@ export const toCarClassCode = (vehicleClass: string): string => {
   return stem ? stem[1] : vehicleClass.slice(0, 3).toUpperCase();
 };
 
-/** LMU vehicle names commonly lead with the car number, e.g. "#7 Toyota GR010". */
+/**
+ * The number LMU stamps on every custom-team livery in multiplayer ("C8RGTE
+ * Custom Team 2023 #397"). It is the same for the whole field, so it
+ * identifies nobody and is treated as absent.
+ */
+const CUSTOM_TEAM_PLACEHOLDER_NUMBER = '397';
+
+/**
+ * The number on the car.
+ *
+ * LMU's own `carNumber` (merged in from REST by main) wins: it is the real
+ * number, including for a custom-team livery whose vehicle name always reads
+ * "#397". Failing that, vehicle names commonly carry it, e.g. "Toyota Racing
+ * 2026 #7:LM". Failing that, or when the name holds only the placeholder, the
+ * slot id, which is what the incident log prints beside a driver's name.
+ */
 export const toCarNumber = (driver: LiveCaptureDriver): string => {
+  if (driver.carNumber) {
+    return driver.carNumber;
+  }
   const match = driver.vehicleName.match(/#\s*(\d+)/);
-  return match ? match[1] : String(driver.slotId);
+  return match && match[1] !== CUSTOM_TEAM_PLACEHOLDER_NUMBER
+    ? match[1]
+    : String(driver.slotId);
 };
 
 export const formatLapTime = (seconds: number): string => {
@@ -225,7 +246,7 @@ const classifyIncident = (
   return 'contact';
 };
 
-const formatEt = (etSeconds: number): string => {
+export const formatEt = (etSeconds: number): string => {
   const total = Math.max(0, Math.floor(etSeconds));
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
@@ -339,6 +360,11 @@ export const buildStandings = (
       classPosition,
       displayName: driver.driverName,
       carNumber: toCarNumber(driver),
+      carBrand: resolveCarBrand({
+        manufacturer: driver.manufacturer,
+        vehicleName: driver.vehicleName,
+        carClass,
+      }),
       carClass,
       gapToLeader: isRace
         ? formatRaceGap(driver)
@@ -381,6 +407,19 @@ export const buildStandings = (
       pitStatus: toPitStatus(driver),
       pitState: driver.pitState,
       isAiDriver: driver.control === 1,
+      // Flag and scoring state from REST. Absent when REST did not answer.
+      flagName: driver.flagName,
+      underYellow: driver.underYellow,
+      countLapFlag: driver.countLapFlag,
+      serverScored: driver.serverScored,
+      lapDist: driver.lapDist,
+      fuelFraction: driver.fuelFraction,
+      trackLimitSteps: driver.trackLimitSteps,
+      lapInvalidated: driver.lapInvalidated,
+      lastImpactEt: driver.lastImpactEt,
+      lastImpactMagnitude: driver.lastImpactMagnitude,
+      dentSeverity: driver.dentSeverity,
+      detached: driver.detached,
       /*
         Passed through as-is, undefined included. The track map needs both to
         place a car and drops any car missing either — which is what an
@@ -644,6 +683,10 @@ export const buildSessionState = (
     trackTempC: data.status.trackTempC,
     raining: data.status.raining,
     avgPathWetness: data.status.avgPathWetness,
+    sectorFlagNames: data.status.sectorFlagNames,
+    yellowFlagName: data.status.yellowFlagName,
+    numRedLights: data.status.numRedLights,
+    maxLaps: data.status.maxLaps,
   };
 };
 

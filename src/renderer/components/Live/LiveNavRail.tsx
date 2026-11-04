@@ -8,6 +8,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined';
 import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
@@ -47,6 +48,12 @@ export const LIVE_NAV_ITEMS: LiveNavItem[] = [
     label: 'Timing',
     icon: <TimerOutlinedIcon fontSize="small" />,
     hint: 'Live timing, sectors and the class filter',
+  },
+  {
+    to: '/live/ukdmel',
+    label: 'UKDMEL',
+    icon: <FlagOutlinedIcon fontSize="small" />,
+    hint: 'Flags, sector yellows, cars in trouble and car state',
   },
 ];
 

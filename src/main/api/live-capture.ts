@@ -1,5 +1,5 @@
 import { ChildProcessByStdio, spawn } from 'child_process';
-import { Readable } from 'stream';
+import { Readable, Writable } from 'stream';
 import { existsSync } from 'fs';
 import path from 'path';
 import log from 'electron-log';
@@ -14,6 +14,7 @@ import {
   LiveSessionStatus,
 } from '@types';
 import { parseStewardEvent } from './live-incident-parser';
+import { telemetryBuffer } from './live-telemetry-buffer';
 import { deriveIncidentEvidence } from './live-incident-evidence';
 import {
   deriveLivePressureBattles,
@@ -56,9 +57,17 @@ const DETACHED: LiveSessionStatus = {
   detail: 'Live capture is not running.',
 };
 
-type SidecarProcess = ChildProcessByStdio<null, Readable, Readable>;
+type SidecarProcess = ChildProcessByStdio<Writable, Readable, Readable>;
 
 let child: SidecarProcess | null = null;
+/**
+ * The car the app wants streamed, remembered here rather than only sent.
+ *
+ * The sidecar is restarted whenever it exits — the game closing, a crash — and a
+ * fresh one knows nothing of what the previous was asked. Resending on spawn is
+ * what keeps a steward's telemetry panel alive through a restart.
+ */
+let watchedSlot: number | undefined;
 let restartTimer: NodeJS.Timeout | null = null;
 let stopped = true;
 const MAX_RETAINED_INCIDENTS = 500;
@@ -445,6 +454,19 @@ const normaliseDriver = (row: LiveCaptureDriver): LiveCaptureDriver => ({
   qualification: optionalPositive(row.qualification),
   posX: optionalNumber(row.posX),
   posZ: optionalNumber(row.posZ),
+  /*
+    Telemetry-block state. 0 is a real answer for the steps and the dent rating
+    ("no points", "undamaged"), so those only check finiteness; an impact time
+    or magnitude of 0 means "no impact yet", which is no value to report.
+  */
+  individualPhase: optionalNumber(row.individualPhase),
+  trackLimitSteps: optionalNumber(row.trackLimitSteps),
+  lapInvalidated:
+    typeof row.lapInvalidated === 'boolean' ? row.lapInvalidated : undefined,
+  lastImpactEt: optionalPositive(row.lastImpactEt),
+  lastImpactMagnitude: optionalPositive(row.lastImpactMagnitude),
+  dentSeverity: optionalNumber(row.dentSeverity),
+  detached: typeof row.detached === 'boolean' ? row.detached : undefined,
 });
 
 const applyStandings = (parsed: Record<string, unknown>) => {
@@ -641,6 +663,9 @@ const applyLine = (line: string) => {
     case 'incident_context':
       applyIncidentContext(parsed);
       break;
+    case 'telemetry':
+      telemetryBuffer.push(parsed);
+      break;
     default:
       break;
   }
@@ -666,6 +691,31 @@ const consumeStdout = (chunk: string) => {
     );
     stdoutBuffer = '';
   }
+};
+
+const sendWatchCommand = () => {
+  if (!child || child.stdin.destroyed || !child.stdin.writable) {
+    return;
+  }
+  child.stdin.write(
+    watchedSlot === undefined ? 'watch off\n' : `watch ${watchedSlot}\n`,
+  );
+};
+
+/**
+ * Ask the sidecar to stream one car's telemetry, or `undefined` to stop.
+ *
+ * Remembered whether or not a sidecar is running, so asking before capture has
+ * attached still takes effect once it does.
+ */
+export const setSidecarWatch = (slotId: number | undefined): void => {
+  const next =
+    typeof slotId === 'number' && Number.isInteger(slotId) && slotId >= 0
+      ? slotId
+      : undefined;
+  watchedSlot = next;
+  telemetryBuffer.watch(next);
+  sendWatchCommand();
 };
 
 const scheduleRestart = () => {
@@ -734,7 +784,8 @@ function spawnSidecar(): void {
     // machine-wide shared memory lock.
     child = spawn(sidecarPath, ['--json', `--parent-pid=${process.pid}`], {
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      // stdin is the command channel: today, which car to stream.
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
   } catch (error) {
     log.error('live-capture: failed to spawn sidecar', error);
@@ -745,6 +796,12 @@ function spawnSidecar(): void {
 
   stdoutBuffer = '';
   sidecarGeneration += 1;
+
+  // The sidecar exiting closes this pipe under any write in flight; that is the
+  // sidecar's business to recover from, not an error worth surfacing.
+  child.stdin.on('error', () => undefined);
+  sendWatchCommand();
+
   child.stdout.setEncoding('utf-8');
   child.stdout.on('data', consumeStdout);
 

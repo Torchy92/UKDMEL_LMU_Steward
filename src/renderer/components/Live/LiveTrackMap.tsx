@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Box, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Chip, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { alpha, Theme, useTheme } from '@mui/material/styles';
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
 import { TrackMap } from '../TrackMap';
@@ -10,6 +10,11 @@ import {
   TrackPoints,
 } from '../../utils/trackMapToSVG';
 import { LiveTrackMapState } from '../../hooks/useLiveTrackMap';
+import { LiveTrackModel } from '../../hooks/useLiveTrackModel';
+import { runPoints, sectorRuns } from '../../utils/liveTrackGeometry';
+import { SectorYellows } from '../../utils/liveSectorState';
+import { POPOUT_HANDLE_HINT } from '../Common/PopOutCard';
+import { FLAG_YELLOW } from './liveFlagColors';
 import { LiveStanding } from './liveFixtures';
 
 /**
@@ -98,6 +103,21 @@ interface LiveTrackMapProps {
    */
   positionsFromFastFeed?: number;
   onFocusCar: (slotId: number | undefined) => void;
+
+  /*
+    Sector paint and hazard marking. All optional, so the map renders exactly as
+    it did without them — the timing view passes none.
+  */
+
+  /** Lap distance on the line, which is what lets a sector be painted on it. */
+  trackModel?: LiveTrackModel;
+  trackLength?: number;
+  sectorBoundaries?: [number, number];
+  sectorYellows?: SectorYellows;
+  /** Cars the app judges to be off the track or stopped on it. */
+  hazardSlotIds?: ReadonlySet<number>;
+  /** Number the corners along the line. Off by default: it is the app's count. */
+  showTurnNumbers?: boolean;
 }
 
 /**
@@ -133,6 +153,12 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
   focusedSlotId,
   positionsFromFastFeed = 0,
   onFocusCar,
+  trackModel,
+  trackLength,
+  sectorBoundaries,
+  sectorYellows,
+  hazardSlotIds,
+  showTurnNumbers = false,
 }) => {
   const theme = useTheme();
 
@@ -205,6 +231,102 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
     return path.trim();
   }, [bounds, pitPoints]);
 
+  /**
+   * One path per yellow sector, laid over the outline in the same coordinate
+   * space as everything else here.
+   *
+   * Needs three things the map does not always have: distances on the line,
+   * where the sectors end, and the lap length. Without any of them the sector
+   * is named in the header and not painted — never painted somewhere guessed.
+   */
+  const lineDistances = trackModel?.lapDists;
+  const yellowPaths = useMemo(() => {
+    if (
+      !bounds ||
+      !lineDistances ||
+      !sectorBoundaries ||
+      !trackLength ||
+      !sectorYellows
+    ) {
+      return [];
+    }
+
+    return sectorYellows.flatMap((yellow) => {
+      if (!yellow) {
+        return [];
+      }
+      const d = sectorRuns(
+        lineDistances,
+        yellow.sector,
+        sectorBoundaries,
+        trackLength,
+      )
+        .map((run) => {
+          let path = '';
+          runPoints(points, run).forEach((point, index) => {
+            const next = normalizeTrackWorldPointToSvg(
+              point,
+              bounds,
+              VIEW_BOX,
+              TRACK_PADDING,
+            );
+            if (next) {
+              path += `${index === 0 ? 'M' : 'L'} ${next.x.toFixed(1)} ${next.y.toFixed(1)} `;
+            }
+          });
+          return path.trim();
+        })
+        .filter(Boolean)
+        .join(' ');
+      return d ? [{ sector: yellow.sector, source: yellow.source, d }] : [];
+    });
+  }, [
+    bounds,
+    lineDistances,
+    points,
+    sectorBoundaries,
+    sectorYellows,
+    trackLength,
+  ]);
+
+  /** Where each corner's number goes: out from the track, away from its middle. */
+  const turnMarks = useMemo(() => {
+    if (!showTurnNumbers || !bounds || !trackModel?.lapDists) {
+      return [];
+    }
+    const { lapDists } = trackModel;
+    const centre = { x: VIEW_BOX / 2, y: VIEW_BOX / 2 };
+
+    return trackModel.corners.flatMap((corner) => {
+      let nearest = 0;
+      let best = Infinity;
+      lapDists.forEach((d, index) => {
+        const gap = Math.abs(d - corner.apex);
+        if (gap < best) {
+          best = gap;
+          nearest = index;
+        }
+      });
+      const on = normalizeTrackWorldPointToSvg(
+        points[nearest],
+        bounds,
+        VIEW_BOX,
+        TRACK_PADDING,
+      );
+      if (!on) {
+        return [];
+      }
+      const away = Math.hypot(on.x - centre.x, on.y - centre.y) || 1;
+      return [
+        {
+          number: corner.number,
+          x: on.x + ((on.x - centre.x) / away) * 34,
+          y: on.y + ((on.y - centre.y) / away) * 34,
+        },
+      ];
+    });
+  }, [bounds, points, showTurnNumbers, trackModel]);
+
   const placed = useMemo<PlacedCar[]>(() => {
     if (!bounds) {
       return [];
@@ -269,6 +391,8 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
       }}
     >
       <Stack
+        data-popout-handle=""
+        title={POPOUT_HANDLE_HINT}
         direction="row"
         alignItems="center"
         spacing={1}
@@ -289,6 +413,34 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
             {classFilter} only
           </Typography>
         ) : null}
+        {/*
+          Named in the header whether or not it could be painted, so a yellow the
+          map cannot place — boundaries not learned yet — is still announced.
+        */}
+        {sectorYellows?.map((yellow) =>
+          yellow ? (
+            <Tooltip
+              key={yellow.sector}
+              title={
+                yellow.source === 'game'
+                  ? `The game is flagging sector ${yellow.sector}.`
+                  : `The app has detected a car in trouble in sector ${yellow.sector}; the game has not flagged it.`
+              }
+            >
+              <Chip
+                size="small"
+                label={`S${yellow.sector} YELLOW`}
+                sx={{
+                  height: 20,
+                  fontSize: 10,
+                  fontWeight: 700,
+                  backgroundColor: FLAG_YELLOW,
+                  color: '#0B1218',
+                }}
+              />
+            </Tooltip>
+          ) : null,
+        )}
         <Typography variant="caption" color="text.secondary">
           {placed.length} placed
         </Typography>
@@ -351,6 +503,45 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
               }}
             >
               {/*
+                Yellow sectors, over the outline and under everything else. Wider
+                than the line so the paint reads as a highlight on it rather than
+                a second track, and dashed when it is only the app's inference —
+                the game's own flag is the only thing drawn solid.
+              */}
+              {yellowPaths.map((yellow) => (
+                <path
+                  key={yellow.sector}
+                  d={yellow.d}
+                  data-testid={`track-map-yellow-sector-${yellow.sector}`}
+                  fill="none"
+                  stroke={FLAG_YELLOW}
+                  strokeWidth={TRACK_STROKE_WIDTH + 6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray={
+                    yellow.source === 'game' ? undefined : '3 14'
+                  }
+                  opacity={0.95}
+                />
+              ))}
+
+              {turnMarks.map((mark) => (
+                <text
+                  key={mark.number}
+                  x={mark.x}
+                  y={mark.y}
+                  fill={theme.palette.text.secondary}
+                  fontSize={20}
+                  fontWeight={600}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  style={{ pointerEvents: 'none', userSelect: 'none' }}
+                >
+                  {mark.number}
+                </text>
+              ))}
+
+              {/*
                 Under the cars and fainter than the racing line: it is context
                 for a stopped car, not somewhere anyone is racing.
               */}
@@ -389,6 +580,19 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
                     <title>
                       {`#${standing.carNumber} ${standing.displayName} · ${standing.carClass} · P${standing.position}`}
                     </title>
+                    {standing.slotId !== undefined &&
+                    hazardSlotIds?.has(standing.slotId) ? (
+                      <circle
+                        data-testid={`track-map-hazard-${standing.steamId}`}
+                        cx={x}
+                        cy={y}
+                        r={FOCUS_RING_RADIUS - 2}
+                        fill="none"
+                        stroke={FLAG_YELLOW}
+                        strokeWidth={4}
+                        strokeDasharray="6 5"
+                      />
+                    ) : null}
                     {isFocused ? (
                       <circle
                         cx={x}

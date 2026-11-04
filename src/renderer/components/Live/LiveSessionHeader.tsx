@@ -9,6 +9,30 @@ import { LiveSessionState } from './liveFixtures';
 /** Nothing to show. Never a zero — an absent field is not a measurement. */
 const ABSENT = '—';
 
+/**
+ * The flag state in one string, in LMU's own words.
+ *
+ * The sector order is the game's and is not interpreted — the SDK itself says it
+ * is "not sure if sector 0 is first or last" — so sectors are listed in the
+ * order given, unlabelled, and only when at least one is not at rest.
+ */
+const summariseFlags = (
+  session: Pick<LiveSessionState, 'yellowFlagName' | 'sectorFlagNames'>,
+): string | undefined => {
+  const { yellowFlagName, sectorFlagNames } = session;
+  if (!yellowFlagName && !sectorFlagNames?.length) {
+    return undefined;
+  }
+  const sectorsAtRest = (sectorFlagNames ?? []).every(
+    (name) => name === 'UNKNOWN' || name === 'NONE',
+  );
+  const parts = [yellowFlagName ?? 'NONE'];
+  if (!sectorsAtRest) {
+    parts.push((sectorFlagNames ?? []).join(' / '));
+  }
+  return parts.join(' · ');
+};
+
 interface HeaderFactProps {
   label: string;
   value: string;
@@ -87,6 +111,7 @@ export const LiveSessionHeader: React.FC<LiveSessionHeaderProps> = ({
 }) => {
   const timeOfDay = formatTimeOfDay(session.timeOfDay);
   const weather = summariseWeather(session);
+  const flags = summariseFlags(session);
 
   return (
     <Paper
@@ -123,9 +148,18 @@ export const LiveSessionHeader: React.FC<LiveSessionHeaderProps> = ({
         <HeaderFact
           label="Laps"
           value={
-            session.lapsCompleted > 0 ? String(session.lapsCompleted) : ABSENT
+            session.lapsCompleted > 0
+              ? `${session.lapsCompleted}${
+                  session.maxLaps ? ` / ${session.maxLaps}` : ''
+                }`
+              : ABSENT
           }
-          hint="Laps completed by the car furthest through the session. LMU does not report a scheduled lap count, so there is no total to show against it."
+          hint="Laps completed by the car furthest through the session, against the scheduled lap count when the session has one. Timed sessions have no total."
+        />
+        <HeaderFact
+          label="Flags"
+          value={flags ?? ABSENT}
+          hint="Full-course and per-sector flag state, in LMU's own words. Only the resting values (NONE, UNKNOWN) have been seen, so nothing is interpreted. Shows — when the game's REST API does not answer."
         />
         <HeaderFact
           label="Air"

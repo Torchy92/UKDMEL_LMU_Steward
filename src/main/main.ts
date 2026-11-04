@@ -96,6 +96,14 @@ import {
   getSessionInfo,
 } from './api/session';
 import { getLiveCarPositions } from './api/live-positions';
+import { getLiveTelemetry, postTelemetryWatch } from './api/live-telemetry';
+import { getManufacturerBadgesHandler } from './api/manufacturer-badges';
+import {
+  closeAllPopOuts,
+  getPopOuts,
+  handlePopOutClose,
+  handlePopOutOpen,
+} from './api/popout-windows';
 import {
   CameraAngleRequestBody,
   postSetCameraAngle,
@@ -204,6 +212,24 @@ const CHANNEL_CALLBACK_HANDLERS: Partial<
     getLiveSessionDataHandler,
   ),
   [CONSTANTS.API.GET_LIVE_CAR_POSITIONS]: withEventOnly(getLiveCarPositions),
+  [CONSTANTS.API.GET_LIVE_TELEMETRY]: withEventAndData<{
+    slotId?: unknown;
+    since?: unknown;
+  }>(getLiveTelemetry),
+  [CONSTANTS.API.POST_TELEMETRY_WATCH]: withEventAndData<{
+    slotId?: unknown;
+  }>(postTelemetryWatch),
+  [CONSTANTS.API.GET_MANUFACTURER_BADGES]: withEventOnly(
+    getManufacturerBadgesHandler,
+  ),
+  [CONSTANTS.API.GET_POPOUTS]: withEventOnly(getPopOuts),
+  [CONSTANTS.API.POST_POPOUT_OPEN]: withEventAndData<{
+    id?: unknown;
+    title?: unknown;
+  }>(handlePopOutOpen),
+  [CONSTANTS.API.POST_POPOUT_CLOSE]: withEventAndData<{ id?: unknown }>(
+    handlePopOutClose,
+  ),
   [CONSTANTS.API.GET_TRACK_MAP]: withEventOnly(getTrackMap),
   [CONSTANTS.API.GET_LIVE_TRACK_MAP]: withEventOnly(getLiveTrackMap),
   [CONSTANTS.API.GET_REPLAYS]: withEventAndData<GetReplaysRequest | undefined>(
@@ -829,6 +855,8 @@ const createWindow = async () => {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    // A pop-out has nothing to show without the app behind it.
+    closeAllPopOuts();
   });
 
   const menuBuilder = new MenuBuilder(mainWindow);

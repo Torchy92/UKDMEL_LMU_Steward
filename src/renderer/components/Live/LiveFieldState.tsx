@@ -1,6 +1,7 @@
 import { Box, Chip, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { CarClassBadge } from '../CarClassBadge/CarClassBadge';
 import { AiBadge } from '../Common/AiBadge';
+import { CarBadge } from '../Common/CarBadge';
 import { formatSessionClock } from '../../hooks/useLiveSessionData';
 import { LiveSessionState, LiveStanding } from './liveFixtures';
 
@@ -163,6 +164,15 @@ export const LiveFieldState: React.FC<LiveFieldStateProps> = ({
                 driver.trackLimitPoints !== undefined
                   ? `${driver.trackLimitPoints.toFixed(2).replace(/\.?0+$/, '')} pts`
                   : undefined,
+                // The game's own live count, against its threshold. Shown raw:
+                // how steps relate to a penalty is LMU's rule, not ours.
+                driver.trackLimitSteps
+                  ? `${driver.trackLimitSteps}${
+                      session.trackLimitStepsPerPenalty
+                        ? `/${session.trackLimitStepsPerPenalty}`
+                        : ''
+                    } steps`
+                  : undefined,
               ]
                 .filter(Boolean)
                 .join(' · ');
@@ -178,6 +188,7 @@ export const LiveFieldState: React.FC<LiveFieldStateProps> = ({
                       {driver.displayName}
                     </Typography>
                     {driver.isAiDriver ? <AiBadge /> : null}
+                    <CarBadge brand={driver.carBrand} size={16} />
                     <Typography variant="body2" color="text.secondary">
                       #{driver.carNumber}
                     </Typography>
@@ -231,6 +242,7 @@ export const LiveFieldState: React.FC<LiveFieldStateProps> = ({
                 >
                   {driver.position}
                 </Typography>
+                <CarBadge brand={driver.carBrand} size={16} />
                 <Typography variant="body2" color="text.secondary">
                   #{driver.carNumber}
                 </Typography>

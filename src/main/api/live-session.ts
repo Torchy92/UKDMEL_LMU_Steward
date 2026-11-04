@@ -1,5 +1,7 @@
 import { CONSTANTS } from '@constants';
 import { getLiveCaptureStatus, getLiveSessionData } from './live-capture';
+import { fetchLiveRestState, mergeLiveRestState } from './live-rest-state';
+import { liveTrackTracker } from './live-track-state';
 
 /**
  * Reports whether a live capture source is attached and currently seeing an
@@ -20,9 +22,19 @@ export const getLiveSessionStatus = (event: Electron.IpcMainEvent) => {
  * Returns empty collections when no session is live, so the renderer never has
  * to guess whether it is looking at stale data.
  */
-export const getLiveSessionDataHandler = (event: Electron.IpcMainEvent) => {
+export const getLiveSessionDataHandler = async (
+  event: Electron.IpcMainEvent,
+) => {
+  const snapshot = getLiveSessionData();
+  // Only worth a round trip while a session is live; a detached snapshot is
+  // empty and has nothing for REST to enrich.
+  const rest =
+    snapshot.status.state === 'live' ? await fetchLiveRestState() : undefined;
+
   event.reply(CONSTANTS.API.GET_LIVE_SESSION_DATA, {
     status: 'success',
-    data: getLiveSessionData(),
+    // Hazards and sector boundaries are derived from the merged rows, so they
+    // come after the REST fields they depend on.
+    data: liveTrackTracker.update(mergeLiveRestState(snapshot, rest)),
   });
 };

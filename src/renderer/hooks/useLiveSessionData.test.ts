@@ -19,6 +19,7 @@ import {
   summariseWeather,
   tallyByDriver,
   toCarClassCode,
+  toCarNumber,
   toSessionPhase,
 } from './useLiveSessionData';
 
@@ -90,6 +91,94 @@ describe('driverIdentity', () => {
     ]);
 
     expect(new Set(standings.map((s) => s.steamId)).size).toBe(3);
+  });
+});
+
+describe('toCarNumber', () => {
+  const custom = 'Mustang Custom Team 2026 #397';
+
+  // The reported bug: every custom-team livery is named "#397" whatever number
+  // the driver chose, so a multiplayer field all read as #397.
+  it('should prefer the number LMU scoring reports over the vehicle name', () => {
+    expect(
+      toCarNumber(driver({ slotId: 0, vehicleName: custom, carNumber: '016' })),
+    ).toBe('016');
+  });
+
+  it('should read the number from the vehicle name when scoring has none', () => {
+    expect(
+      toCarNumber(
+        driver({ slotId: 3, vehicleName: 'Toyota Racing 2026 #7:LM' }),
+      ),
+    ).toBe('7');
+  });
+
+  it('should fall back to the slot for the custom-team placeholder', () => {
+    expect(toCarNumber(driver({ slotId: 22, vehicleName: custom }))).toBe('22');
+  });
+});
+
+describe('buildStandings flag and damage state', () => {
+  it('should carry REST and telemetry state through to the standing', () => {
+    const [standing] = buildStandings([
+      driver({
+        slotId: 1,
+        flagName: 'BLUE',
+        underYellow: true,
+        serverScored: false,
+        trackLimitSteps: 3,
+        lapInvalidated: true,
+        dentSeverity: 2,
+        detached: false,
+      }),
+    ]);
+
+    expect(standing).toMatchObject({
+      flagName: 'BLUE',
+      underYellow: true,
+      serverScored: false,
+      trackLimitSteps: 3,
+      lapInvalidated: true,
+      dentSeverity: 2,
+      detached: false,
+    });
+  });
+
+  it('should leave state absent rather than defaulting it clean', () => {
+    const [standing] = buildStandings([driver({ slotId: 1 })]);
+
+    expect(standing.flagName).toBeUndefined();
+    expect(standing.lapInvalidated).toBeUndefined();
+    expect(standing.trackLimitSteps).toBeUndefined();
+  });
+});
+
+describe('buildStandings car make', () => {
+  const makeOf = (overrides: Partial<LiveCaptureDriver>) =>
+    buildStandings([driver({ slotId: 1, ...overrides })])[0].carBrand;
+
+  it('should take the make from the game’s vehicle list', () => {
+    expect(
+      makeOf({ manufacturer: 'Corvette', vehicleName: '13 Autosport #13:LM' }),
+    ).toBe('Corvette');
+  });
+
+  it('should work the make out of the vehicle name when the list did not know the car', () => {
+    expect(makeOf({ vehicleName: 'Mustang Custom Team 2026 #397' })).toBe(
+      'Ford',
+    );
+  });
+
+  it('should call a LMP2 an Oreca', () => {
+    expect(
+      makeOf({ vehicleClass: 'LMP2', vehicleName: 'DKR Engineering #3' }),
+    ).toBe('Oreca');
+  });
+
+  it('should leave the make absent rather than guess from a team name', () => {
+    expect(
+      makeOf({ vehicleClass: 'LMGT3', vehicleName: 'Garage 59 2026 #10:LM' }),
+    ).toBeUndefined();
   });
 });
 

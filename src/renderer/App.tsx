@@ -8,7 +8,10 @@ import './App.css';
 import { Container, ThemeProvider } from '@mui/material';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { isPopOutId, PopOutId } from '@constants';
 import { NavbarProvider } from './providers/NavbarContext';
+import { PopOutProvider } from './providers/PopOutContext';
+import { PopOutApp } from './PopOutApp';
 import { DashboardView } from './views/Dashboard';
 import { ApiProvider, useApi } from './providers/ApiContext';
 import { NavBar } from './components/Navbar/NavBar';
@@ -19,6 +22,7 @@ import { LiveShell } from './views/Live/LiveShell';
 import { LiveOverview } from './views/Live/LiveOverview';
 import { LiveIncidents } from './views/Live/LiveIncidents';
 import { LiveTiming } from './views/Live/LiveTiming';
+import { LiveUkdmel } from './views/Live/LiveUkdmel';
 import { CapturedSessionsView } from './views/CapturedSessions';
 import { DriverDashboardView } from './views/DriverDashboard';
 import { UserSettingsView } from './views/UserSettings';
@@ -99,6 +103,7 @@ const AppRoutesShell = () => {
             <Route index element={<LiveOverview />} />
             <Route path="incidents" element={<LiveIncidents />} />
             <Route path="timing" element={<LiveTiming />} />
+            <Route path="ukdmel" element={<LiveUkdmel />} />
           </Route>
           <Route path="/captured-sessions" element={<CapturedSessionsView />} />
           <Route path="/user-settings" element={<UserSettingsView />} />
@@ -124,14 +129,33 @@ const AppShell = () => {
   );
 };
 
+/**
+ * Which module this window was opened to show, when it is a pop-out.
+ *
+ * Read from the URL main loaded it with, and checked against the known list: a
+ * `?popout=` that names nothing falls through to the whole app rather than to a
+ * blank window.
+ */
+const requestedPopOut = (): PopOutId | undefined => {
+  const id = new URLSearchParams(window.location.search).get('popout');
+  return isPopOutId(id) ? id : undefined;
+};
+
 const App = () => {
+  const popOutId = requestedPopOut();
+  if (popOutId) {
+    return <PopOutApp id={popOutId} />;
+  }
+
   return (
     <ApiProvider>
       <NavbarProvider>
         <ThemeProvider theme={theme}>
           <LocalizationProvider dateAdapter={AdapterDayjs}>
             <RendererErrorBoundary>
-              <AppShell />
+              <PopOutProvider>
+                <AppShell />
+              </PopOutProvider>
             </RendererErrorBoundary>
           </LocalizationProvider>
         </ThemeProvider>

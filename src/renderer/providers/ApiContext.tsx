@@ -981,6 +981,18 @@ export const ApiProvider: React.FC<{ children: React.ReactNode }> = ({
       [CONSTANTS.API.GET_LIVE_CAR_POSITIONS]: createHandler(
         CONSTANTS.API.GET_LIVE_CAR_POSITIONS,
       ),
+      // The make badges, owned by `ManufacturerBadgeProvider`.
+      [CONSTANTS.API.GET_MANUFACTURER_BADGES]: createHandler(
+        CONSTANTS.API.GET_MANUFACTURER_BADGES,
+      ),
+      // Which modules are out in their own windows. Owned by `PopOutProvider`;
+      // both channels carry the same list, one on request and one pushed.
+      [CONSTANTS.API.GET_POPOUTS]: createHandler(CONSTANTS.API.GET_POPOUTS),
+      [CONSTANTS.API.PUSH_POPOUTS]: createHandler(CONSTANTS.API.PUSH_POPOUTS),
+      // The watched car's telemetry samples, owned by `useDriverTelemetry`.
+      [CONSTANTS.API.GET_LIVE_TELEMETRY]: createHandler(
+        CONSTANTS.API.GET_LIVE_TELEMETRY,
+      ),
       /*
         Likewise, and this one has never worked: the live camera bar subscribes
         to this to show "Camera command refused" when the game rejects an angle

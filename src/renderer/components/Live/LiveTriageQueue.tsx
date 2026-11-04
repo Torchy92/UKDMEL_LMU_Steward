@@ -265,7 +265,8 @@ export const LiveTriageQueue: React.FC<LiveTriageQueueProps> = ({
           if (stateDelta !== 0) {
             return stateDelta;
           }
-          return severityOf(b) - severityOf(a);
+          // Newest first within a bucket.
+          return b.etSeconds - a.etSeconds;
         }),
     [matching, stateFilter],
   );
