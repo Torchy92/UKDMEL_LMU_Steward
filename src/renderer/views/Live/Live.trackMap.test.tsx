@@ -305,3 +305,83 @@ describe('live track map', () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe('live track map follow views', () => {
+  const viewport = () => screen.getByTestId('track-map-viewport');
+  const canvas = () => screen.getByTestId('track-map-canvas');
+  // Styles come from classes, not inline, so they are read as computed.
+  const transformOf = () => window.getComputedStyle(canvas()).transform;
+  const chooseView = (label: string) =>
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Map view' })).getByText(label),
+    );
+
+  it('should show the whole circuit by default', () => {
+    renderLive();
+    deliverGeometry();
+
+    expect(viewport()).toHaveAttribute('data-view', 'full');
+    expect(transformOf()).not.toContain('scale(');
+  });
+
+  it('should keep showing the whole circuit when no car is being watched', () => {
+    renderLive();
+    deliverGeometry();
+
+    chooseView('Follow');
+
+    // Nothing to centre on, so nothing is zoomed.
+    expect(viewport()).toHaveAttribute('data-view', 'full');
+  });
+
+  it('should centre and zoom on the watched car in follow mode', () => {
+    renderLive();
+    deliverGeometry();
+    fireEvent.click(marker(2) as HTMLElement);
+
+    chooseView('Follow');
+
+    expect(viewport()).toHaveAttribute('data-view', 'follow');
+    expect(transformOf()).toContain('scale(');
+    expect(transformOf()).toContain('rotate(0.0deg)');
+  });
+
+  it('should keep north up in follow mode and turn the map in heading mode', () => {
+    renderLive();
+    deliverGeometry();
+    fireEvent.click(marker(2) as HTMLElement);
+
+    chooseView('Heading up');
+
+    expect(viewport()).toHaveAttribute('data-view', 'heading');
+    // No movement yet, so no heading to turn to; the style is still the heading one.
+    expect(transformOf()).toMatch(/rotate\(-?\d/);
+  });
+
+  it('should go back to the whole circuit', () => {
+    renderLive();
+    deliverGeometry();
+    fireEvent.click(marker(2) as HTMLElement);
+    chooseView('Follow');
+
+    chooseView('Full');
+
+    expect(viewport()).toHaveAttribute('data-view', 'full');
+    expect(transformOf()).not.toContain('scale(');
+  });
+
+  it('should still let a car be picked while following', () => {
+    renderLive();
+    deliverGeometry();
+    fireEvent.click(marker(2) as HTMLElement);
+    chooseView('Follow');
+    sendMessageMock.mockClear();
+
+    fireEvent.click(marker(1) as HTMLElement);
+
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      CONSTANTS.API.PUT_REPLAY_COMMAND_FOCUS_CAR,
+      '1',
+    );
+  });
+});

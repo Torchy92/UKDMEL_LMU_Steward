@@ -20,6 +20,7 @@ import { CarBadge } from '../Common/CarBadge';
 import { POPOUT_HANDLE_HINT } from '../Common/PopOutCard';
 import { DriverTelemetry } from '../../hooks/useDriverTelemetry';
 import { formatEt } from '../../hooks/useLiveSessionData';
+import { LiveHud } from './LiveHud';
 import { TelemetryTrace } from './TelemetryTrace';
 import {
   LiveIncident,
@@ -226,6 +227,8 @@ const LiveTelemetryBody: React.FC<LiveTelemetryBodyProps> = ({ telemetry }) => {
           readings.
         </Typography>
       ) : null}
+
+      <LiveHud sample={latest} />
 
       <Stack
         direction="row"

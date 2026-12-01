@@ -1,7 +1,18 @@
-import { useMemo } from 'react';
-import { Box, Chip, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import { useMemo, useState } from 'react';
+import {
+  Box,
+  Chip,
+  Paper,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import { alpha, Theme, useTheme } from '@mui/material/styles';
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
+import { useCarHeading } from '../../hooks/useCarHeading';
+import { MapView, followStyle } from '../../utils/liveFollow';
 import { TrackMap } from '../TrackMap';
 import { getCarClassBadgeColor } from '../CarClassBadge/CarClassBadge';
 import {
@@ -355,6 +366,23 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
 
   const unplaced = visibleStandings.length - placed.length;
 
+  /*
+    Follow views centre the watched car. With no car chosen, or one the game
+    gave no position for, there is nothing to centre on and the whole circuit
+    shows — the toggle stays where it is, ready for when there is.
+  */
+  const [view, setView] = useState<MapView>('full');
+  const followed = placed.find(
+    (car) =>
+      focusedSlotId !== undefined && car.standing.slotId === focusedSlotId,
+  );
+  const heading = useCarHeading(
+    followed ? { x: followed.x, y: followed.y } : undefined,
+    followed?.standing.slotId,
+  );
+  const following = view !== 'full' && followed !== undefined;
+  const headingUp = following && view === 'heading';
+
   const emptyMessage = (): string | undefined => {
     if (state === 'idle') {
       return 'No live session.';
@@ -441,6 +469,22 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
             </Tooltip>
           ) : null,
         )}
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={view}
+          onChange={(_event, next: MapView | null) => {
+            if (next) {
+              setView(next);
+            }
+          }}
+          aria-label="Map view"
+          sx={{ '& .MuiToggleButton-root': { py: 0, px: 1, fontSize: 11 } }}
+        >
+          <ToggleButton value="full">Full</ToggleButton>
+          <ToggleButton value="follow">Follow</ToggleButton>
+          <ToggleButton value="heading">Heading up</ToggleButton>
+        </ToggleButtonGroup>
         <Typography variant="caption" color="text.secondary">
           {placed.length} placed
         </Typography>
@@ -462,11 +506,16 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
       </Stack>
 
       <Box
+        data-testid="track-map-viewport"
+        data-view={following ? view : 'full'}
         sx={{
           position: 'relative',
           flex: 1,
           minHeight: 240,
           backgroundColor: 'background.default',
+          overflow: 'hidden',
+          // The follow views size the map by the viewport's shorter side.
+          ...(following ? { containerType: 'size' } : {}),
         }}
       >
         {message ? (
@@ -484,7 +533,30 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
             </Typography>
           </Stack>
         ) : (
-          <Box sx={{ position: 'absolute', inset: `${CANVAS_INSET}px` }}>
+          <Box
+            data-testid="track-map-canvas"
+            sx={
+              following && followed
+                ? {
+                    position: 'absolute',
+                    left: '50%',
+                    top: '50%',
+                    width: 'min(100cqw, 100cqh)',
+                    height: 'min(100cqw, 100cqh)',
+                    // Eases the map along rather than jumping it at each fix.
+                    transition: 'transform 0.4s linear',
+                    '@media (prefers-reduced-motion: reduce)': {
+                      transition: 'none',
+                    },
+                    ...followStyle(
+                      { x: followed.x, y: followed.y },
+                      heading,
+                      headingUp,
+                    ),
+                  }
+                : { position: 'absolute', inset: `${CANVAS_INSET}px` }
+            }
+          >
             {outline}
 
             {/*
@@ -622,6 +694,11 @@ export const LiveTrackMap: React.FC<LiveTrackMapProps> = ({
                       fontWeight={700}
                       textAnchor="middle"
                       dominantBaseline="central"
+                      // The map is turned to put the car's heading at the top;
+                      // the number is turned back so it still reads.
+                      transform={
+                        headingUp ? `rotate(${heading} ${x} ${y})` : undefined
+                      }
                       style={{ pointerEvents: 'none', userSelect: 'none' }}
                     >
                       {standing.carNumber}
