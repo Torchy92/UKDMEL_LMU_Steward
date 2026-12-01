@@ -197,6 +197,7 @@ const CHANNEL_SOURCES: ChannelSource[] = [
   { key: 'throttle', from: ['Throttle Pos'], places: 1 },
   { key: 'brake', from: ['Brake Pos'], places: 1 },
   { key: 'steering', from: ['Steering'], places: 1 },
+  { key: 'wheelAngle', from: ['Steering Wheel Position'], places: 0 },
   { key: 'gear', from: ['Gear'], places: 0 },
   { key: 'rpm', from: ['Engine RPM'], places: 0 },
   { key: 'gLat', from: ['G Force Lat'], places: 2 },

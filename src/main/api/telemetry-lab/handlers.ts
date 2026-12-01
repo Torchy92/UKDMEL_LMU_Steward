@@ -1,13 +1,55 @@
 import { existsSync } from 'fs';
 import path from 'path';
+import { app } from 'electron';
 import { CONSTANTS } from '@constants';
+import { TrackHeightPoint } from '@/shared/telemetryLab';
 import { getConfiguredLmuExecutablePath } from '../lmu-launch';
+import { withWorldPath } from './elevation';
 import {
   isSafeSessionId,
   listSessions,
+  parseSessionFileName,
   readLapData,
   readSessionDetail,
 } from './sessions';
+import { captureTrackHeights, loadTrackHeights } from './track-heights';
+
+const heightsDirectory = (): string =>
+  path.join(app.getPath('userData'), 'track-heights');
+
+/** Heights already read this run, so paging through laps does not reread disk. */
+const heightsInMemory = new Map<string, TrackHeightPoint[]>();
+
+/**
+ * The stored height profile for a circuit, asking the running game for it if
+ * this is the first time it has been needed. `null` when there is none and the
+ * game cannot supply it; the lap is then drawn flat.
+ */
+const heightsFor = async (
+  trackName: string,
+): Promise<TrackHeightPoint[] | null> => {
+  const key = trackName.toLowerCase();
+  const remembered = heightsInMemory.get(key);
+  if (remembered) {
+    return remembered;
+  }
+
+  let stored = await loadTrackHeights(heightsDirectory(), trackName);
+  if (!stored) {
+    const captured = await captureTrackHeights(
+      heightsDirectory(),
+      CONSTANTS.LMU_API_BASE_URL,
+    );
+    // Only the track the game has loaded can be captured: it may not be this one.
+    if (captured && captured.toLowerCase() === key) {
+      stored = await loadTrackHeights(heightsDirectory(), trackName);
+    }
+  }
+  if (stored) {
+    heightsInMemory.set(key, stored);
+  }
+  return stored;
+};
 
 /**
  * IPC for the telemetry analysis screen.
@@ -106,7 +148,11 @@ export const getTelemetryLap = async (
       });
       return;
     }
-    const data = await readLapData(directory, id, lap);
+    const lapData = await readLapData(directory, id, lap);
+    const track = parseSessionFileName(id)?.track;
+    const data = lapData
+      ? withWorldPath(lapData, track ? await heightsFor(track) : null)
+      : null;
     event.reply(
       CONSTANTS.API.GET_TELEMETRY_LAP,
       data
