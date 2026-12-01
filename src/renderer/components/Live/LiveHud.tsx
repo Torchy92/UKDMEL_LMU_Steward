@@ -1,6 +1,16 @@
-import { Box, Stack, Typography } from '@mui/material';
+import { useState } from 'react';
+import {
+  Box,
+  IconButton,
+  Popover,
+  Stack,
+  Tooltip,
+  Typography,
+} from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { LiveTelemetrySample } from '@types';
+import { SteeringWheel } from '../Common/SteeringWheel';
+import { WheelSkinPicker } from '../Common/WheelSkinPicker';
 
 /**
  * How far the on-screen wheel turns at full lock. Real cars turn far more; the
@@ -86,6 +96,7 @@ interface LiveHudProps {
  */
 export const LiveHud: React.FC<LiveHudProps> = ({ sample }) => {
   const theme = useTheme();
+  const [wheelMenu, setWheelMenu] = useState<HTMLElement | null>(null);
   const steering = clamp(sample.steering, -1, 1);
   const revShare =
     sample.maxRpm > 0 ? clamp(sample.rpm / sample.maxRpm, 0, 1) : 0;
@@ -114,49 +125,28 @@ export const LiveHud: React.FC<LiveHudProps> = ({ sample }) => {
         backgroundColor: 'background.alt',
       }}
     >
-      <svg
-        viewBox="-50 -50 100 100"
-        width={84}
-        height={84}
-        role="img"
-        aria-label={`Steering ${Math.round(steering * 100)} percent`}
-      >
-        <g
-          data-testid="hud-wheel"
-          transform={`rotate(${steering * WHEEL_FULL_LOCK_DEGREES})`}
+      <Tooltip title="Click to change the wheel">
+        <IconButton
+          aria-label="Change wheel"
+          onClick={(event) => setWheelMenu(event.currentTarget)}
+          sx={{ p: 0 }}
         >
-          <circle
-            r={40}
-            fill="none"
-            stroke={theme.palette.text.secondary}
-            strokeWidth={7}
+          <SteeringWheel
+            angle={steering * WHEEL_FULL_LOCK_DEGREES}
+            testId="hud-wheel"
+            label={`Steering ${Math.round(steering * 100)} percent`}
           />
-          <line
-            x1={-40}
-            y1={0}
-            x2={40}
-            y2={0}
-            stroke={theme.palette.text.secondary}
-            strokeWidth={6}
-          />
-          <line
-            x1={0}
-            y1={0}
-            x2={0}
-            y2={40}
-            stroke={theme.palette.text.secondary}
-            strokeWidth={6}
-          />
-          {/* The top marker: where straight ahead is. */}
-          <rect
-            x={-4}
-            y={-46}
-            width={8}
-            height={12}
-            fill={theme.palette.primary.main}
-          />
-        </g>
-      </svg>
+        </IconButton>
+      </Tooltip>
+      <Popover
+        open={wheelMenu !== null}
+        anchorEl={wheelMenu}
+        onClose={() => setWheelMenu(null)}
+      >
+        <Box sx={{ p: 1.5 }}>
+          <WheelSkinPicker />
+        </Box>
+      </Popover>
 
       <Stack alignItems="center" sx={{ minWidth: 150, flex: 1 }}>
         <Stack direction="row" alignItems="baseline" spacing={1.5}>
