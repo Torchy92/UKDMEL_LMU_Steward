@@ -3,13 +3,16 @@ import CenterFocusStrongIcon from '@mui/icons-material/CenterFocusStrong';
 import FlagIcon from '@mui/icons-material/Flag';
 import HistoryIcon from '@mui/icons-material/History';
 import ScheduleIcon from '@mui/icons-material/Schedule';
+import ThreeDRotationIcon from '@mui/icons-material/ThreeDRotation';
 import {
   Box,
   Button,
   Chip,
   Divider,
+  FormControlLabel,
   Paper,
   Stack,
+  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -325,6 +328,10 @@ interface LiveIncidentDossierProps {
    * hundred rows the queue keeps mounted.
    */
   onRewatch?: (incidentId: string) => void;
+  /** Open the incident in 3D. Absent where there is nowhere to open it. */
+  onOpenReplay?: (incidentId: string) => void;
+  rewatchOpensReplay?: boolean;
+  onChangeRewatchOpensReplay?: (opens: boolean) => void;
   onFlag: (incidentId: string) => void;
   /**
    * Records "this one is for post-session review", not "I ran out of time".
@@ -378,6 +385,9 @@ export const LiveIncidentDossier: React.FC<LiveIncidentDossierProps> = ({
   incident,
   onFocusCar,
   onRewatch,
+  onOpenReplay,
+  rewatchOpensReplay,
+  onChangeRewatchOpensReplay,
   onFlag,
   onDefer,
   onDecide,
@@ -542,6 +552,44 @@ export const LiveIncidentDossier: React.FC<LiveIncidentDossierProps> = ({
               Rewatch
             </Button>
           </Tooltip>
+        ) : null}
+        {/*
+          The 3D replay is built from the window the app captured, not from the
+          game, so unlike Rewatch it needs no running game and is offered
+          against a finished session's record too. Only where there is a window:
+          most incidents have none.
+        */}
+        {onOpenReplay && (incident.hasTrace || incident.traces?.length) ? (
+          <>
+            <Tooltip title="Open this incident in 3D with a timeline you can scrub, play and step through.">
+              <Button
+                size="small"
+                startIcon={<ThreeDRotationIcon />}
+                onClick={() => onOpenReplay(incident.id)}
+              >
+                3D replay
+              </Button>
+            </Tooltip>
+            {onChangeRewatchOpensReplay && onRewatch ? (
+              <Tooltip title="When on, Rewatch also opens the 3D replay.">
+                <FormControlLabel
+                  sx={{ m: 0 }}
+                  control={
+                    <Switch
+                      size="small"
+                      checked={Boolean(rewatchOpensReplay)}
+                      onChange={(_, checked) =>
+                        onChangeRewatchOpensReplay(checked)
+                      }
+                    />
+                  }
+                  label={
+                    <Typography variant="caption">3D with Rewatch</Typography>
+                  }
+                />
+              </Tooltip>
+            ) : null}
+          </>
         ) : null}
         <Typography variant="caption" color="text.secondary">
           {incident.timestampLabel} · {incident.lapLabel}

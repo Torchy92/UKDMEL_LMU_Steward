@@ -1,3 +1,15 @@
+## 1.10.0 (2026-12-01)
+
+### Added
+
+* **3D incident replay** in the live view, with a timeline you can scrub. Open it from the incident dossier's **3D replay** button, or let **Rewatch** open it too (the *3D with Rewatch* switch next to it, on by default and remembered). It is built from the window the app captured around the contact, so it needs no game replay and also works on a finished session's record.
+  * Every involved car is drawn in 3D over the circuit, facing the way it travels, with its path (bright where it has been, faint where it is going), the contact point marked, and the gap between the cars as a line with its length.
+  * **Timeline**: play at 0.1× to 4×, step 0.1 s at a time (buttons or arrow keys, space to play), drag the slider, or click the speed graph. *Contact* jumps back to the moment of contact.
+  * **Cameras**: free (drag to turn, wheel to zoom), straight down, follow either car, or chase it from behind.
+  * Per car: speed, throttle, brake and a steering wheel in your chosen skin, plus the gap, closing speed and the moment of closest approach.
+  * *Rewatch in game* from inside it, when the game is running.
+* **Telemetry** and **3D Replay** now also sit in the live view's side rail, not only the top bar.
+
 ## 1.9.0 (2026-12-01)
 
 ### Added

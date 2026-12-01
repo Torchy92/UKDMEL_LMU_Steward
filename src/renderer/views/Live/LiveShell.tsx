@@ -11,6 +11,7 @@ import {
   LIVE_CAMERA_BAR_HEIGHT,
   LiveCameraControls,
 } from '../../components/Live/LiveCameraControls';
+import { LiveIncidentReplay } from '../../components/Live/LiveIncidentReplay';
 import {
   LiveSessionProvider,
   useLiveSession,
@@ -298,6 +299,9 @@ const LiveShellBody: React.FC = () => {
           </Box>
         </Box>
       </FlagFrame>
+
+      {/* Opened from the dossier's 3D replay button, or by Rewatch. */}
+      <LiveIncidentReplay />
 
       {canDriveCamera ? (
         <LiveCameraControls

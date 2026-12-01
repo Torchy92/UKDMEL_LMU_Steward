@@ -93,6 +93,29 @@ const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 const FOCUS_CONFIRM_TIMEOUT_MS = 3000;
 
 /**
+ * Whether Rewatch also opens the 3D replay. A steward's habit, so it is kept
+ * between runs; on by default, because opening it is what they asked Rewatch to
+ * do. Storage can be missing or refuse, and the button must work regardless.
+ */
+export const REWATCH_OPENS_REPLAY_KEY = 'lmu-steward.rewatch-opens-3d';
+
+const readRewatchOpensReplay = (): boolean => {
+  try {
+    return window.localStorage.getItem(REWATCH_OPENS_REPLAY_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+};
+
+const writeRewatchOpensReplay = (opens: boolean): void => {
+  try {
+    window.localStorage.setItem(REWATCH_OPENS_REPLAY_KEY, opens ? 'on' : 'off');
+  } catch {
+    // The choice still holds for this run.
+  }
+};
+
+/**
  * Which session a call is being made *about*, which is not always the one the
  * game is running.
  *
@@ -599,6 +622,16 @@ export interface LiveSessionContextValue {
    * inert. Main reads `isActive` and does both in order.
    */
   onRewatchIncident: (incidentId: string) => void;
+  /**
+   * The incident whose 3D replay is open, if one is. Opened by the **3D replay**
+   * button, and also by Rewatch while `rewatchOpensReplay` is on.
+   */
+  replayIncidentId?: string;
+  onOpenReplay: (incidentId: string) => void;
+  onCloseReplay: () => void;
+  /** Whether pressing Rewatch also opens the 3D replay. Kept between runs. */
+  rewatchOpensReplay: boolean;
+  onChangeRewatchOpensReplay: (opens: boolean) => void;
   /**
    * The same rewind for a moment that is not an incident: a car going off, say.
    * Lands five seconds early on the given car, exactly as `onRewatchIncident`.
@@ -1362,12 +1395,43 @@ export const LiveSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     picture, because scoring does not follow the replay — verified live, and the
     reason a live capture survives this at all.
   */
+  const [replayIncidentId, setReplayIncidentId] = useState<
+    string | undefined
+  >();
+  const [rewatchOpensReplay, setRewatchOpensReplay] = useState<boolean>(() =>
+    readRewatchOpensReplay(),
+  );
+  const rewatchOpensRef = useRef(rewatchOpensReplay);
+  rewatchOpensRef.current = rewatchOpensReplay;
+
+  const onOpenReplay = useCallback(
+    (incidentId: string) => setReplayIncidentId(incidentId),
+    [],
+  );
+  const onCloseReplay = useCallback(() => setReplayIncidentId(undefined), []);
+  const onChangeRewatchOpensReplay = useCallback((opens: boolean) => {
+    setRewatchOpensReplay(opens);
+    writeRewatchOpensReplay(opens);
+  }, []);
+
   const onRewatchIncident = useCallback((incidentId: string) => {
     const { incidents: held, effectiveTargetSteamId: heldTarget } =
       latest.current;
     const incident = held.find((entry) => entry.id === incidentId);
     if (!incident) {
       return;
+    }
+
+    /*
+      Rewatching also opens the 3D replay, when the steward wants it and there is
+      a captured window to replay. Most incidents have none — only car-to-car
+      contact gets one — and a dialog saying so on every rewatch would be noise.
+    */
+    if (
+      rewatchOpensRef.current &&
+      (incident.hasTrace || incident.traces?.length)
+    ) {
+      setReplayIncidentId(incidentId);
     }
 
     /*
@@ -1585,6 +1649,11 @@ export const LiveSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       onFocusCar,
       onCycleFocus,
       onRewatchIncident,
+      replayIncidentId,
+      onOpenReplay,
+      onCloseReplay,
+      rewatchOpensReplay,
+      onChangeRewatchOpensReplay,
       onRewatchMoment,
       onReturnToLive,
       onFlag,
@@ -1592,6 +1661,11 @@ export const LiveSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       onDecide,
     }),
     [
+      onOpenReplay,
+      onCloseReplay,
+      onChangeRewatchOpensReplay,
+      replayIncidentId,
+      rewatchOpensReplay,
       activeSessionKey,
       battles,
       canDriveCamera,

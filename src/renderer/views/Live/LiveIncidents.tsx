@@ -45,6 +45,9 @@ export const LiveIncidents: React.FC = () => {
     onSelectTarget,
     onFocusCar,
     onRewatchIncident,
+    onOpenReplay,
+    rewatchOpensReplay,
+    onChangeRewatchOpensReplay,
     onFlag,
     onDefer,
     onDecide,
@@ -147,6 +150,13 @@ export const LiveIncidents: React.FC = () => {
           The picture would land at an unrelated moment and look correct.
         */
         onRewatch={isReviewingRecord ? undefined : onRewatchIncident}
+        /*
+          Unlike Rewatch, the 3D replay is built from the captured window and
+          needs no game, so a finished session's record can open it as well.
+        */
+        onOpenReplay={onOpenReplay}
+        rewatchOpensReplay={rewatchOpensReplay}
+        onChangeRewatchOpensReplay={onChangeRewatchOpensReplay}
         onFlag={onFlag}
         onDefer={onDefer}
         onDecide={onDecide}
