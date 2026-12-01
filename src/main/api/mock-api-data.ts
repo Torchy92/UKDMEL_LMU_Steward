@@ -720,15 +720,6 @@ export const mockApiData: Partial<Record<ApiChannel, MockApiResolver>> = {
       openRoute: '/user-settings',
     },
   },
-  [CONSTANTS.API.REQUEST_APP_EXIT_CONFIRM]: {
-    status: 'success',
-    data: {
-      defaultCloseLmuWhenStewardExits: false,
-    },
-  },
-  [CONSTANTS.API.REPLY_APP_EXIT_CONFIRM]: {
-    status: 'success',
-  },
   [CONSTANTS.API.POST_SELECT_LMU_EXECUTABLE]: {
     status: 'success',
     data: {

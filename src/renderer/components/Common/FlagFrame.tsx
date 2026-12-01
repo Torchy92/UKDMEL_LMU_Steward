@@ -1,53 +1,68 @@
-import { Box } from '@mui/material';
+import { Box, GlobalStyles } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import { FlagFrameState } from '../../utils/liveFlagState';
 import { FLAG_YELLOW } from '../Live/liveFlagColors';
 
-const FLAG_RED = '#E53935';
-const FLAG_GREEN = '#43A047';
-const HAZARD_DARK = '#0B1218';
+type ActiveState = Exclude<FlagFrameState, 'none'>;
 
-/** One stripe cycle, in pixels: the tile the marching animation steps by. */
-const STRIPE_TILE = 28;
-
-const march = keyframes`
-  from { background-position: 0 0; }
-  to { background-position: ${STRIPE_TILE}px 0; }
-`;
-
-const pulse = keyframes`
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-`;
-
-const settle = keyframes`
-  0% { opacity: 1; }
-  100% { opacity: 0.55; }
-`;
-
-/** The ring's paint and motion for each flag. */
-const PAINT: Record<
-  Exclude<FlagFrameState, 'none'>,
-  { background: string; backgroundSize?: string; animation: string }
-> = {
-  // Yellow and black stripes marching round the frame, like the hazard tape it
-  // is named for.
-  yellow: {
-    background: `linear-gradient(45deg, ${FLAG_YELLOW} 25%, ${HAZARD_DARK} 25%, ${HAZARD_DARK} 50%, ${FLAG_YELLOW} 50%, ${FLAG_YELLOW} 75%, ${HAZARD_DARK} 75%)`,
-    backgroundSize: `${STRIPE_TILE}px ${STRIPE_TILE}px`,
-    animation: `${march} 0.9s linear infinite`,
-  },
-  // Red does not move, it throbs: a stopped session should read as urgent, not
-  // busy.
-  red: {
-    background: FLAG_RED,
-    animation: `${pulse} 1s ease-in-out infinite`,
-  },
-  green: {
-    background: FLAG_GREEN,
-    animation: `${settle} 1.5s ease-out infinite alternate`,
-  },
+const COLOURS: Record<ActiveState, { base: string; bright: string }> = {
+  yellow: { base: FLAG_YELLOW, bright: '#FFF6B0' },
+  red: { base: '#E53935', bright: '#FF9E94' },
+  green: { base: '#43A047', bright: '#B9F6CA' },
 };
+
+/**
+ * How a flag is drawn: a line that stays, and a light that runs along it.
+ *
+ * The **line** is the flag's colour all the way round at all times, so the frame
+ * still says which flag is out between passes of the light. The **light** is a
+ * comet — a tail that builds to a bright head — carried round the frame by an
+ * animated angle, and the whole thing glows. Nothing here is a pattern: the
+ * first version used marching stripes, which read as a chequered flag, and a
+ * chequered flag means the session is over.
+ */
+export const flagPaint = (
+  state: ActiveState,
+): {
+  /** The ring's background: the comet over the steady line. */
+  line: string;
+  /** The glow, as a CSS filter, drawn round whatever the ring lets through. */
+  glow: string;
+  /** Seconds for the light to go once round. */
+  lapSeconds: number;
+  /** Whether the glow breathes. Red does; it is the one that must not be missed. */
+  pulses: boolean;
+} => {
+  const { base, bright } = COLOURS[state];
+  const clear = 'rgba(0, 0, 0, 0)';
+
+  return {
+    line: [
+      `conic-gradient(from var(--flag-angle), ${clear} 0deg, ${clear} 205deg, ${base} 290deg, ${bright} 352deg, ${clear} 360deg)`,
+      // 45% of the colour, as hex alpha, under the comet.
+      `linear-gradient(${base}73, ${base}73)`,
+    ].join(', '),
+    glow: `drop-shadow(0 0 4px ${base}) drop-shadow(0 0 11px ${base}AA)`,
+    lapSeconds: state === 'red' ? 1.7 : state === 'yellow' ? 2.4 : 3.2,
+    pulses: state === 'red',
+  };
+};
+
+/**
+ * The angle the light is at. A registered property, so that the browser can
+ * interpolate it: an unregistered custom property would jump from 0 to 360 with
+ * nothing between. Registering it twice is harmless.
+ */
+const REGISTER_ANGLE = `@property --flag-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }`;
+
+const run = keyframes`
+  to { --flag-angle: 360deg; }
+`;
+
+const breathe = keyframes`
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+`;
 
 interface FlagFrameProps {
   state: FlagFrameState;
@@ -61,7 +76,7 @@ interface FlagFrameProps {
 }
 
 /**
- * An animated flag drawn as a frame round whatever it wraps.
+ * A glowing flag frame round whatever it wraps.
  *
  * Always mounted, even with no flag out: the frame is a ring laid *over* its
  * children and faded in and out, so a flag appearing neither remounts the content
@@ -70,8 +85,8 @@ interface FlagFrameProps {
  * and takes no clicks.
  *
  * It is a flourish, never the only signal: the same flags are written out in the
- * alert strip, the sector chips and the header, and for anyone who has asked their
- * system for less motion it holds still.
+ * alert strip, the sector chips and the header. For anyone who has asked their
+ * system for less motion the light stops and the coloured, glowing line stays.
  */
 export const FlagFrame: React.FC<FlagFrameProps> = ({
   state,
@@ -80,7 +95,7 @@ export const FlagFrame: React.FC<FlagFrameProps> = ({
   offset = 5,
   thickness = 3,
 }) => {
-  const paint = state === 'none' ? undefined : PAINT[state];
+  const paint = state === 'none' ? undefined : flagPaint(state);
 
   return (
     <Box
@@ -93,7 +108,13 @@ export const FlagFrame: React.FC<FlagFrameProps> = ({
         minHeight: 0,
       }}
     >
+      <GlobalStyles styles={REGISTER_ANGLE} />
       {children}
+      {/*
+        Two layers because the glow and the ring cannot be one. A mask clips what
+        a filter draws, so the ring is masked on the inside and the glow is a
+        filter on the box round it.
+      */}
       <Box
         aria-hidden
         data-testid="flag-frame"
@@ -104,26 +125,43 @@ export const FlagFrame: React.FC<FlagFrameProps> = ({
           borderRadius: radius,
           pointerEvents: 'none',
           zIndex: 5,
-          padding: `${thickness}px`,
           opacity: paint ? 1 : 0,
-          transition: 'opacity 0.4s ease',
-          // Paint only the ring: fill the whole box, then cut the inside out.
-          WebkitMask:
-            'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-          WebkitMaskComposite: 'xor',
-          maskComposite: 'exclude',
-          ...(paint
+          transition: 'opacity 0.5s ease',
+          filter: paint?.glow,
+          ...(paint?.pulses
             ? {
-                background: paint.background,
-                backgroundSize: paint.backgroundSize,
-                animation: paint.animation,
+                animation: `${breathe} 1.4s ease-in-out infinite`,
+                '@media (prefers-reduced-motion: reduce)': {
+                  animation: 'none',
+                },
               }
             : {}),
-          '@media (prefers-reduced-motion: reduce)': {
-            animation: 'none',
-          },
         }}
-      />
+      >
+        <Box
+          data-testid="flag-frame-line"
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: radius,
+            padding: `${thickness}px`,
+            // Paint only the ring: fill the whole box, then cut the inside out.
+            WebkitMask:
+              'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+            WebkitMaskComposite: 'xor',
+            maskComposite: 'exclude',
+            ...(paint
+              ? {
+                  background: paint.line,
+                  animation: `${run} ${paint.lapSeconds}s linear infinite`,
+                }
+              : {}),
+            '@media (prefers-reduced-motion: reduce)': {
+              animation: 'none',
+            },
+          }}
+        />
+      </Box>
     </Box>
   );
 };

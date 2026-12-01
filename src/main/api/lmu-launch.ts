@@ -1,5 +1,5 @@
 import { dialog, shell } from 'electron';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { spawn } from 'child_process';
 import path from 'path';
 import { CONSTANTS } from '@constants';
@@ -52,6 +52,113 @@ export const getConfiguredLmuExecutablePath = async (): Promise<
   return normalizeExecutablePath(CONSTANTS.LMU_DEFAULT_EXECUTABLE_PATH);
 };
 
+/**
+ * How the game was started.
+ *
+ * Only the first two go through the game's anti-cheat, which online play
+ * requires: the game refuses to join a server unless EasyAntiCheat started it.
+ * Running `Le Mans Ultimate.exe` directly skips that, which is why a game opened
+ * that way works offline and nowhere else.
+ */
+export type LmuLaunchMethod =
+  /** Through Steam, exactly as its Play button does. */
+  | 'steam'
+  /** Through the game's own anti-cheat starter, `start_protected_game.exe`. */
+  | 'protected-launcher'
+  /** The bare executable. No anti-cheat. */
+  | 'direct';
+
+const PROTECTED_LAUNCHER_FILE_NAME = 'start_protected_game.exe';
+
+/** The shown-to-the-player warning for the one launch that cannot go online. */
+export const NO_ANTI_CHEAT_WARNING =
+  'LMU was started without its anti-cheat, so online play will not work. Start it from Steam to play online.';
+
+/**
+ * The game's Steam app id, from the `steam_appid.txt` it ships beside its
+ * executable. Checked to be digits only before it is put into a URL.
+ */
+export const readSteamAppId = (gameDirectory: string): string | undefined => {
+  try {
+    const text = readFileSync(
+      path.join(gameDirectory, 'steam_appid.txt'),
+      'utf8',
+    ).trim();
+    return /^\d{1,12}$/.test(text) ? text : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const spawnDetached = (target: string, cwd: string): void => {
+  const child = spawn(target, [], {
+    cwd,
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: false,
+  });
+  child.unref();
+};
+
+/**
+ * Starts the game the way that keeps its anti-cheat, falling back only as far as
+ * it must.
+ *
+ * 1. **Through Steam** (`steam://rungameid/<app id>`), which is what the Play
+ *    button does and so what the game expects. Preferred because Steam also
+ *    supplies the account the game signs in with.
+ * 2. **Through `start_protected_game.exe`**, the game's own anti-cheat starter,
+ *    when Steam cannot be asked.
+ * 3. **The bare executable**, as this app always used to, with a warning that
+ *    online play will not work — better a game that starts than none, but never
+ *    silently.
+ */
+export const launchLmu = async (
+  executablePath: string,
+): Promise<{ launchMethod: LmuLaunchMethod; warning?: string }> => {
+  const gameDirectory = path.dirname(executablePath);
+
+  const steamAppId = readSteamAppId(gameDirectory);
+  if (steamAppId) {
+    try {
+      await shell.openExternal(`steam://rungameid/${steamAppId}`);
+      return { launchMethod: 'steam' };
+    } catch (steamError) {
+      console.warn('Could not start LMU through Steam.', steamError);
+    }
+  }
+
+  const protectedLauncher = path.join(
+    gameDirectory,
+    PROTECTED_LAUNCHER_FILE_NAME,
+  );
+  if (existsSync(protectedLauncher)) {
+    try {
+      spawnDetached(protectedLauncher, gameDirectory);
+      return { launchMethod: 'protected-launcher' };
+    } catch (launcherError) {
+      console.warn('Could not start the anti-cheat launcher.', launcherError);
+    }
+  }
+
+  try {
+    spawnDetached(executablePath, gameDirectory);
+  } catch (spawnError) {
+    const shellOpenError = await shell.openPath(executablePath);
+    if (shellOpenError) {
+      throw new Error(
+        `Failed to launch LMU via spawn and shell fallback. ${shellOpenError}`,
+      );
+    }
+    console.warn(
+      'Spawn launch failed. LMU launched using shell.openPath fallback.',
+      spawnError,
+    );
+  }
+
+  return { launchMethod: 'direct', warning: NO_ANTI_CHEAT_WARNING };
+};
+
 export const postLaunchLmu = async (event: Electron.IpcMainEvent) => {
   try {
     const executablePath = await getConfiguredLmuExecutablePath();
@@ -84,37 +191,14 @@ export const postLaunchLmu = async (event: Electron.IpcMainEvent) => {
       return;
     }
 
-    const executableDirectory = path.dirname(executablePath);
-    let launchMethod: 'spawn' | 'shell.openPath' = 'spawn';
-
-    try {
-      const childProcess = spawn(executablePath, [], {
-        cwd: executableDirectory,
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: false,
-      });
-      childProcess.unref();
-    } catch (spawnError) {
-      const shellOpenError = await shell.openPath(executablePath);
-      if (shellOpenError) {
-        throw new Error(
-          `Failed to launch LMU via spawn and shell fallback. ${shellOpenError}`,
-        );
-      }
-
-      launchMethod = 'shell.openPath';
-      console.warn(
-        'Spawn launch failed. LMU launched using shell.openPath fallback.',
-        spawnError,
-      );
-    }
+    const { launchMethod, warning } = await launchLmu(executablePath);
 
     event.reply(CONSTANTS.API.POST_LAUNCH_LMU, {
       status: 'success',
       data: {
         executablePath,
         launchMethod,
+        warning,
       },
     });
   } catch (error: unknown) {

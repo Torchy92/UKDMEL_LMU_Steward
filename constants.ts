@@ -206,8 +206,6 @@ export const CONSTANTS = {
     POST_SELECT_LMU_EXECUTABLE: 'post.select-lmu-executable',
     POST_SELECT_LMU_REPLAY_DIRECTORY: 'post.select-lmu-replay-directory',
     POST_RENDERER_ERROR: 'post.renderer-error',
-    REQUEST_APP_EXIT_CONFIRM: 'request.app-exit-confirm',
-    REPLY_APP_EXIT_CONFIRM: 'reply.app-exit-confirm',
     PUT_REPLAY_COMMAND_SCAN: 'put.replay-command-scan',
     PUT_REPLAY_COMMAND_TIME: 'put.replay-command-time',
     PUT_REPLAY_COMMAND_FOCUS_CAR: 'put.replay-command-focus-car',

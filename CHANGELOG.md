@@ -1,3 +1,15 @@
+## 1.7.1 (2026-12-01)
+
+### Fixed
+
+* **Ferrari badge** missing for custom-team liveries (296 GT3, 488 GTE, 499P are now recognised from the car name); **Vanwall** badge added.
+* **Launching LMU from Steward now starts it with anti-cheat**, so it can be used online. It goes through Steam (the game's own app id), then the game's `start_protected_game.exe`, and only as a last resort runs the bare executable, in which case Settings says plainly that online play will not work.
+* **Closing Steward no longer closes LMU.** The "close LMU when Steward exits" option and the exit prompt are gone.
+
+### Changed
+
+* **Flag frame** is now a glowing line that stays coloured all the way round, with a light flowing along it. The striped pattern, which looked like a chequered flag, is gone. Still holds still for reduced motion.
+
 ## 1.7.0 (2026-11-04)
 
 First release of the UKDMEL build, based on LMU Steward 1.6.0.

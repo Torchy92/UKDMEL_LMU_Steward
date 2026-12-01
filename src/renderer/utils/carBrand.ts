@@ -39,6 +39,7 @@ export const BADGE_BRANDS = [
   'Peugeot',
   'Porsche',
   'Toyota',
+  'Vanwall',
 ] as const;
 
 export type BadgeBrand = (typeof BADGE_BRANDS)[number];
@@ -46,38 +47,45 @@ export type BadgeBrand = (typeof BADGE_BRANDS)[number];
 /**
  * Words that name each make, as they appear in a vehicle name or a make string.
  *
- * Model words are written to need no word boundary at the end ("c8r" matches
- * "C8RGTE"), since livery names run model and class together. Bare numbers are
- * deliberately absent: "911" would match the car numbered #911, which is
- * somebody's Porsche only by coincidence of the number.
+ * The model words are the ones the game itself uses for its vehicle folders
+ * (`Ferrari_296GT3_2023`, `LexusRCF_GT3_2024`, `Mercedes_AMGGT3Evo_2025`), which
+ * is also what a custom-team livery is named after ("296GT3 Custom Team 2024").
+ * They are written to need no word boundary at the end ("c8r" matches "C8RGTE"),
+ * since livery names run model and class together.
+ *
+ * **A bare number is never enough.** "296" or "911" alone would match the car
+ * numbered #296 or #911, which is somebody's Ferrari or Porsche only by
+ * coincidence of the number. A number counts only when the model letters follow
+ * it ("296GT3", "911 RSR").
  *
  * Order matters where one make's words contain another's — Corvette before
  * Chevrolet, so "Chevrolet Corvette Z06" is a Corvette.
  */
 const KEYWORDS: Array<[BadgeBrand, RegExp]> = [
-  ['Aston Martin', /\baston\s*martin\b|\bvalkyrie\b/i],
-  ['Toyota', /\btoyota\b|\bgr\s?010\b/i],
-  ['Cadillac', /\bcadillac\b|\bv-?series\.?r\b/i],
-  ['BMW', /\bbmw\b|\bm\s?hybrid\b/i],
+  ['Aston Martin', /\baston\s*martin\b|\bvalkyrie\b|\bvantage\b/i],
+  ['Toyota', /\btoyota\b|\bgr\s?0?10\b/i],
+  ['Cadillac', /\bcadillac\b|\bv-?series\.?r\b|\bv-?lmdh\b/i],
+  ['BMW', /\bbmw\b|\bm\s?hybrid\b|\bm4(?=\s?gt3)/i],
   ['Alpine', /\balpine\b|\ba424\b/i],
   ['Peugeot', /\bpeugeot\b|\b9x8\b/i],
-  ['Ferrari', /\bferrari\b|\b499p\b/i],
-  ['Porsche', /\bporsche\b|\b963\b(?=\s*lmdh)|\b911(?=\s?(gte|gt3|rsr))/i],
+  ['Ferrari', /\bferrari\b|\b499p\b|\b296(?=\s?gt3)|\b488(?=\s?gte)/i],
+  ['Porsche', /\bporsche\b|\b963(?=\s*lmdh)|\b911(?=\s?(gte|gt3|rsr))/i],
   ['Genesis', /\bgenesis\b|\bgmr-?001\b/i],
   ['Lamborghini', /\blamborghini\b|\bhuracan|\bhuracán|\bsc63\b/i],
   ['McLaren', /\bmclaren\b|\b720s\b/i],
-  ['Mercedes-AMG', /\bmercedes\b|\bamg\b/i],
+  ['Mercedes-AMG', /\bmercedes\b|\bamg/i],
   ['Corvette', /\bcorvette\b|\bc8\.?r|\bz06/i],
   ['Chevrolet', /\bchevrolet\b|\bchevy\b/i],
   ['Ford', /\bford\b|\bmustang\b/i],
   ['Lexus', /\blexus\b|\brc\s?f\b/i],
-  ['Ligier', /\bligier\b/i],
+  ['Ligier', /\bligier\b|\bjs\s?p\d{3}/i],
   ['Oreca', /\boreca\b/i],
   ['Glickenhaus', /\bglickenhaus\b|\bscg\b/i],
-  ['Isotta Fraschini', /\bisotta\b/i],
-  ['Ginetta', /\bginetta\b/i],
-  ['Duqueine', /\bduqueine\b/i],
-  ['ADESS', /\badess\b/i],
+  ['Isotta Fraschini', /\bisotta\b|\btipo\s?6\b/i],
+  ['Ginetta', /\bginetta\b|\bg61/i],
+  ['Duqueine', /\bduqueine\b|\bd0[89]\b/i],
+  ['ADESS', /\badess\b|\bad25\b/i],
+  ['Vanwall', /\bvanwall\b|\bvandervell\b/i],
 ];
 
 /** A make string or a vehicle name, to a badge name, or nothing. */

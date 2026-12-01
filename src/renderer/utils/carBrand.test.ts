@@ -57,6 +57,49 @@ describe('resolveCarBrand from the vehicle name', () => {
     expect(resolveCarBrand({ vehicleName })).toBe(expected);
   });
 
+  // The two Ferrari cars on a real grid, which the game's vehicle list does not
+  // know because a custom livery is not in it. They were the reported missing
+  // badge: "296" alone is not matched (see below), but "296GT3" is.
+  it.each([
+    ['296GT3 Custom Team 2024 #397', 'Ferrari'],
+    ['296GT3 Custom Team 2026 #397', 'Ferrari'],
+    ['296 GT3 Custom Team #397', 'Ferrari'],
+    ['488GTE Custom Team 2023 #397', 'Ferrari'],
+  ])(
+    'should read a Ferrari out of the custom livery "%s"',
+    (vehicleName, expected) => {
+      expect(resolveCarBrand({ vehicleName })).toBe(expected);
+    },
+  );
+
+  it('should not take the car number 296 for a Ferrari', () => {
+    expect(
+      resolveCarBrand({ vehicleName: 'Some Team #296:LM' }),
+    ).toBeUndefined();
+    expect(
+      resolveCarBrand({ vehicleName: 'Some Team 2026 #488:LM' }),
+    ).toBeUndefined();
+  });
+
+  // Every make the game's own vehicle list names, through its model folder.
+  it.each([
+    ['911GT3R Custom Team #397', 'Porsche'],
+    ['AMGGT3Evo Custom Team #397', 'Mercedes-AMG'],
+    ['RCF GT3 Custom Team #397', 'Lexus'],
+    ['M4 GT3 Custom Team #397', 'BMW'],
+    ['Vantage AMR Custom Team #397', 'Aston Martin'],
+    ['Vanwall Vandervell 680 #5', 'Vanwall'],
+    ['Peugeot TotalEnergies 9X8 #94', 'Peugeot'],
+    ['G61Evo Custom Team #397', 'Ginetta'],
+    ['Tipo6 Custom Team #397', 'Isotta Fraschini'],
+    ['GR10 Custom Team #397', 'Toyota'],
+  ])(
+    'should read the make out of the game model name "%s"',
+    (vehicleName, expected) => {
+      expect(resolveCarBrand({ vehicleName })).toBe(expected);
+    },
+  );
+
   it.each([
     ['Mustang Custom Team 2026 #397', 'Ford'],
     ['C8RGTE Custom Team 2023 #397', 'Corvette'],

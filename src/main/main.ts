@@ -128,7 +128,6 @@ import {
   postCareerRescan,
 } from './api/career-handlers';
 import {
-  closeLmu,
   postCloseLmu,
   postLaunchLmu,
   postOpenSettings,
@@ -521,41 +520,6 @@ process.on('unhandledRejection', (reason: unknown) => {
 let replayAutoSyncIntervalId: ReturnType<typeof setInterval> | null = null;
 let replayAutoSyncInProgress = false;
 
-interface ExitConfirmDecision {
-  shouldExit: boolean;
-  closeLmuWhenStewardExits: boolean;
-  alwaysPerformAction: boolean;
-}
-
-const requestExitDecisionFromRenderer = async (
-  window: BrowserWindow,
-  defaultCloseLmuWhenStewardExits: boolean,
-): Promise<ExitConfirmDecision | null> => {
-  if (window.isDestroyed()) {
-    return null;
-  }
-
-  return new Promise<ExitConfirmDecision | null>((resolve) => {
-    const timeoutId = setTimeout(() => {
-      resolve(null);
-    }, 60_000);
-
-    ipcMain.once(CONSTANTS.API.REPLY_APP_EXIT_CONFIRM, (_event, payload) => {
-      clearTimeout(timeoutId);
-      const decision = (payload ?? {}) as Partial<ExitConfirmDecision>;
-      resolve({
-        shouldExit: Boolean(decision.shouldExit),
-        closeLmuWhenStewardExits: Boolean(decision.closeLmuWhenStewardExits),
-        alwaysPerformAction: Boolean(decision.alwaysPerformAction),
-      });
-    });
-
-    window.webContents.send(CONSTANTS.API.REQUEST_APP_EXIT_CONFIRM, {
-      defaultCloseLmuWhenStewardExits,
-    });
-  });
-};
-
 /**
  * Removes captured sessions past the retention window, once per process.
  *
@@ -798,61 +762,12 @@ const createWindow = async () => {
     }
   });
 
-  let isCloseFlowInProgress = false;
-  let isCloseConfirmed = false;
-
-  mainWindow.on('close', async (event) => {
-    if (isCloseConfirmed || isCloseFlowInProgress) {
-      return;
-    }
-
-    event.preventDefault();
-    isCloseFlowInProgress = true;
-
-    try {
-      const settings = await readUserSettings();
-      const closeLmuWhenStewardExits = Boolean(
-        settings.closeLmuWhenStewardExits,
-      );
-      const closeLmuOnExitAlwaysPerformAction = Boolean(
-        settings.closeLmuOnExitAlwaysPerformAction,
-      );
-
-      let shouldCloseLmu = closeLmuWhenStewardExits;
-
-      if (!closeLmuOnExitAlwaysPerformAction) {
-        const decision = await requestExitDecisionFromRenderer(
-          mainWindow!,
-          closeLmuWhenStewardExits,
-        );
-
-        if (!decision?.shouldExit) {
-          return;
-        }
-
-        shouldCloseLmu = decision.closeLmuWhenStewardExits;
-
-        await writeUserSettings({
-          closeLmuWhenStewardExits: shouldCloseLmu,
-          closeLmuOnExitAlwaysPerformAction: decision.alwaysPerformAction,
-        });
-      }
-
-      if (shouldCloseLmu) {
-        try {
-          await closeLmu();
-        } catch (closeError) {
-          console.warn('Unable to close LMU during app shutdown:', closeError);
-        }
-      }
-
-      isCloseConfirmed = true;
-      mainWindow?.close();
-    } finally {
-      isCloseFlowInProgress = false;
-    }
-  });
-
+  /*
+    Closing the window just closes the window. It used to ask whether to close
+    Le Mans Ultimate too, and with "always" ticked it closed the game every time
+    — which takes a driver out of a session they are in. LMU Steward is a
+    companion to the game, so it never ends the game's session.
+  */
   mainWindow.on('closed', () => {
     mainWindow = null;
     // A pop-out has nothing to show without the app behind it.

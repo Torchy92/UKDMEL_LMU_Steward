@@ -27,7 +27,6 @@ import { CapturedSessionsView } from './views/CapturedSessions';
 import { DriverDashboardView } from './views/DriverDashboard';
 import { UserSettingsView } from './views/UserSettings';
 import { LmuDisconnectedDialog } from './components/Common/LmuDisconnectedDialog';
-import { AppExitConfirmDialog } from './components/Common/AppExitConfirmDialog';
 import { ReplayProcessingSplash } from './components/Common/ReplayProcessingSplash';
 import { RendererErrorBoundary } from './components/Common/RendererErrorBoundary';
 import { LoadedReplayBar } from './components/Common/LoadedReplayBar';
@@ -116,7 +115,6 @@ const AppRoutesShell = () => {
         processedCount={replaySyncStatus.processed}
         totalCount={replaySyncStatus.total}
       />
-      <AppExitConfirmDialog />
     </>
   );
 };

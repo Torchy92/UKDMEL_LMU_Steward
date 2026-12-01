@@ -4,7 +4,6 @@ import {
   Button,
   Divider,
   InputAdornment,
-  FormControlLabel,
   MenuItem,
   Paper,
   Stack,
@@ -744,6 +743,18 @@ export const UserSettingsView: React.FC = () => {
           setIsLaunchCooldownActive(false);
         }, LMU_LAUNCH_COOLDOWN_MS);
 
+        // A game started without its anti-cheat cannot play online; say so now
+        // rather than let the player find out at the server browser.
+        const launchWarning =
+          typeof response?.data?.warning === 'string'
+            ? response.data.warning
+            : '';
+        if (launchWarning) {
+          setStatusTone('error');
+          setStatusMessage(launchWarning);
+          return;
+        }
+
         setStatusTone('info');
         setStatusMessage(
           'Launch request sent. Waiting for LMU to become available…',
@@ -1355,27 +1366,9 @@ export const UserSettingsView: React.FC = () => {
               </Stack>
 
               <Typography variant="caption" color="text.secondary">
-                Online gameplay will be disabled if you open LMU from here.
-              </Typography>
-
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={closeLmuWhenStewardExits}
-                    onChange={(_, checked) =>
-                      setCloseLmuWhenStewardExits(checked)
-                    }
-                    disabled={
-                      isLoading || isSaving || isLaunching || isAutosaving
-                    }
-                  />
-                }
-                label="Close LMU when LMU Steward exits"
-              />
-
-              <Typography variant="caption" color="text.secondary">
-                When enabled, LMU can be closed automatically during LMU Steward
-                shutdown.
+                LMU starts through Steam with its anti-cheat, so online play
+                works. If Steam cannot be reached it starts without the
+                anti-cheat and tells you. Closing LMU Steward never closes LMU.
               </Typography>
 
               <Typography variant="caption" color="text.secondary">
