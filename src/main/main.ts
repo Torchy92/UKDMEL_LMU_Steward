@@ -134,14 +134,38 @@ import {
   postSelectLmuExecutable,
   postSelectLmuReplayDirectory,
 } from './api/lmu-launch';
+import {
+  getTelemetryLap,
+  getTelemetrySession,
+  getTelemetrySessions,
+} from './api/telemetry-lab/handlers';
 import { isDevModeEnabled, replyWithMockData } from './api/mock-api-data';
 import { getLocalDataDebugInfo } from './storage/local-data-store';
+
+/**
+ * How often a running app looks for a new release. Stewards leave the app open
+ * for a whole evening, so a check at launch alone would miss anything published
+ * after they started. A check costs one small request for `latest.yml`.
+ */
+const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
 class AppUpdater {
   constructor() {
     log.transports.file.level = 'info';
     autoUpdater.logger = log;
-    autoUpdater.checkForUpdatesAndNotify();
+    // Download in the background and install when the app is next closed.
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+
+    const check = () => {
+      autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => {
+        // No network, or GitHub unreachable: try again at the next interval.
+        log.warn('Update check failed', error);
+      });
+    };
+
+    check();
+    setInterval(check, UPDATE_CHECK_INTERVAL_MS).unref();
   }
 }
 
@@ -221,6 +245,14 @@ const CHANNEL_CALLBACK_HANDLERS: Partial<
   [CONSTANTS.API.GET_MANUFACTURER_BADGES]: withEventOnly(
     getManufacturerBadgesHandler,
   ),
+  [CONSTANTS.API.GET_TELEMETRY_SESSIONS]: withEventOnly(getTelemetrySessions),
+  [CONSTANTS.API.GET_TELEMETRY_SESSION]: withEventAndData<{ id?: unknown }>(
+    getTelemetrySession,
+  ),
+  [CONSTANTS.API.GET_TELEMETRY_LAP]: withEventAndData<{
+    id?: unknown;
+    lap?: unknown;
+  }>(getTelemetryLap),
   [CONSTANTS.API.GET_POPOUTS]: withEventOnly(getPopOuts),
   [CONSTANTS.API.POST_POPOUT_OPEN]: withEventAndData<{
     id?: unknown;

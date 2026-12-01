@@ -1,3 +1,21 @@
+## 1.8.0 (2026-12-01)
+
+### Added
+
+* **Telemetry tab** for analysing laps after the fact, in the spirit of LMU Telemetry Lab. It reads the MoTeC `.ld` files the game already writes to its `LOG` folder, so there is nothing to turn on and nothing to import.
+  * Pick any logged session, see every lap with its time (pit laps and partial laps marked), and open one.
+  * Stacked charts on a shared axis: speed, throttle, brake, steering, gear, RPM, lateral and longitudinal G, tyre temperature and pressure, brake temperature, suspension travel and fuel. Switch channels on and off.
+  * **Distance or time** on the horizontal axis; a cursor that follows you across every chart and reads the values; drag to zoom, with zoom, pan and reset buttons.
+  * **Lap comparison**: set a reference lap, from the same session or a different one, and see its lines dashed under yours plus a **delta chart** showing where time was gained or lost.
+  * **Track map** of the racing line, coloured by throttle, brake and coasting or by speed, with the chart cursor shown on it.
+* **Follow and Heading-up views** on the live track map: centre on the car being watched, zoomed in, either north-up or turned so its direction of travel is at the top.
+* **Live HUD** at the top of the driver telemetry panel: steering wheel, throttle and brake bars, a rev bar that turns red at the limit, large gear and speed, and a G-force dot.
+* **The updater now re-checks every 30 minutes** while the app is open, not just at launch, so a release published during an evening is picked up and installed when the app is next closed.
+
+### Not included
+
+The 3D track view, ghost car, wheel skins, multiple driver profiles and DuckDB import from the original Telemetry Lab.
+
 ## 1.7.1 (2026-12-01)
 
 ### Fixed
