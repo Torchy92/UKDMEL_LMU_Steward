@@ -136,6 +136,16 @@ export const NavBar = () => {
             >
               Replays
             </Button>
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => navigate('/telemetry')}
+              sx={{
+                fontWeight: pathname.startsWith('/telemetry') ? 700 : 400,
+              }}
+            >
+              Telemetry
+            </Button>
             {/*
               Only when capture is on. With it off nothing new is ever recorded,
               so the link would lead to a page that can only ever be empty.
