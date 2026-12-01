@@ -10,7 +10,10 @@ import {
   MenuItem,
   Paper,
   Select,
+  Slider,
   Stack,
+  Tab,
+  Tabs,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
@@ -21,6 +24,7 @@ import {
   TelemetrySessionDetail,
   TelemetrySessionSummary,
 } from '@/shared/telemetryLab';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { TelemetryChartStack } from '../components/Telemetry/TelemetryChartStack';
 import {
   MapColouring,
@@ -33,10 +37,15 @@ import {
   axisExtent,
   formatDelta,
   formatLapTime,
+  nearestIndex,
   zoomDomain,
   panDomain,
 } from '../utils/telemetryMath';
 import { TELEMETRY_PANELS } from '../utils/telemetryPanels';
+import { SteeringWheel } from '../components/Common/SteeringWheel';
+import { WheelSkinPicker } from '../components/Common/WheelSkinPicker';
+import { ThreeDReplay } from '../components/Telemetry/ThreeDReplay';
+import { PLAYBACK_RATES, useLapPlayback } from '../hooks/useLapPlayback';
 
 interface LapChoice {
   id: string;
@@ -156,6 +165,8 @@ export const TelemetryLabView: React.FC = () => {
   const [zoom, setZoom] = useState<Domain | null>(null);
   const [cursorIndex, setCursorIndex] = useState<number | null>(null);
   const [colouring, setColouring] = useState<MapColouring>('inputs');
+  const navigate = useNavigate();
+  const view3D = useLocation().pathname.endsWith('/3d');
   const [enabled, setEnabled] = useState<Set<string>>(
     () =>
       new Set(
@@ -233,6 +244,28 @@ export const TelemetryLabView: React.FC = () => {
   );
   const domain = zoom ?? extent;
   const panels = TELEMETRY_PANELS.filter((panel) => enabled.has(panel.id));
+
+  /*
+    Replay. The playhead is the one clock; the cursor on every chart, the car
+    on the maps and the ghost all follow it. The ghost is simply wherever the
+    reference lap had got to at the same time since its own lap began, which is
+    what makes "who is ahead" visible: it pulls away or falls back on the map.
+  */
+  const lapDuration = primaryData?.time[primaryData.time.length - 1] ?? 0;
+  const playback = useLapPlayback(lapDuration);
+  const { playing: isPlaying, time: playTime } = playback;
+  useEffect(() => {
+    if (isPlaying && primaryData) {
+      setCursorIndex(nearestIndex(primaryData.time, playTime));
+    }
+  }, [isPlaying, playTime, primaryData]);
+
+  const carIndex = cursorIndex ?? 0;
+  const ghostIndex =
+    referenceData && primaryData
+      ? nearestIndex(referenceData.time, primaryData.time[carIndex] ?? 0)
+      : null;
+  const wheelAngle = primaryData?.channels.wheelAngle?.[carIndex] ?? 0;
 
   const minimumSpan = axis === 'distance' ? 40 : 2;
   const zoomBy = (factor: number) =>
@@ -327,233 +360,341 @@ export const TelemetryLabView: React.FC = () => {
         </Typography>
       </Stack>
 
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: '320px 1fr' },
-          gap: 2,
-          alignItems: 'start',
-        }}
+      <Tabs
+        value={view3D ? '3d' : 'analysis'}
+        onChange={(_, value: string) =>
+          navigate(value === '3d' ? '/telemetry/3d' : '/telemetry')
+        }
+        sx={{ mb: 1.5, minHeight: 36 }}
+        aria-label="Telemetry views"
       >
-        <Stack spacing={2}>
+        <Tab value="analysis" label="Analysis" sx={{ minHeight: 36, py: 0 }} />
+        <Tab
+          value="3d"
+          label="3D replay & ghost"
+          sx={{ minHeight: 36, py: 0 }}
+        />
+      </Tabs>
+
+      {view3D ? (
+        <ThreeDReplay
+          detail={detail}
+          primary={primary}
+          reference={reference}
+          primaryData={primaryData}
+          referenceData={referenceData}
+          onPrimary={(lap) => detail && setPrimary({ id: detail.id, lap })}
+          onReference={setReference}
+          colouring={colouring}
+          onColouring={setColouring}
+          playback={playback}
+          lapDuration={lapDuration}
+          carIndex={carIndex}
+          ghostIndex={ghostIndex}
+          wheelAngle={wheelAngle}
+          cursorIndex={cursorIndex}
+          onCursorIndex={setCursorIndex}
+          gap={gap}
+        />
+      ) : (
+        <Box
+          data-testid="telemetry-lab-grid"
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', lg: '320px 1fr' },
+            gap: 2,
+            alignItems: 'start',
+          }}
+        >
+          <Stack spacing={2}>
+            <Paper variant="outlined" sx={{ p: 1 }}>
+              <Typography variant="subtitle2" sx={{ px: 1, pb: 0.5 }}>
+                Laps
+              </Typography>
+              {detail ? (
+                <LapTable
+                  detail={detail}
+                  primary={primary}
+                  reference={reference}
+                  onPrimary={(lap) => setPrimary({ id: detail.id, lap })}
+                  onReference={(lap) =>
+                    setReference(lap === null ? null : { id: detail.id, lap })
+                  }
+                />
+              ) : (
+                <Box sx={{ p: 2 }}>
+                  {sessionId && details[sessionId]?.status === 'error' ? (
+                    <Typography variant="body2" color="error">
+                      That file could not be read.
+                    </Typography>
+                  ) : (
+                    <CircularProgress size={20} />
+                  )}
+                </Box>
+              )}
+              {detail?.bestLap != null ? (
+                <Button
+                  size="small"
+                  sx={{ mt: 0.5 }}
+                  onClick={() => {
+                    const best = detail.laps.find(
+                      (lap) => lap.lapTime === detail.bestLap,
+                    );
+                    if (best) {
+                      setReference({ id: detail.id, lap: best.lap });
+                    }
+                  }}
+                >
+                  Compare with best lap
+                </Button>
+              ) : null}
+            </Paper>
+
+            <Paper variant="outlined" sx={{ p: 1.5 }}>
+              <Typography variant="subtitle2" sx={{ pb: 1 }}>
+                Reference from another session
+              </Typography>
+              <FormControl size="small" fullWidth>
+                <InputLabel id="telemetry-ref-session-label">
+                  Session
+                </InputLabel>
+                <Select
+                  labelId="telemetry-ref-session-label"
+                  label="Session"
+                  value={referenceSessionId ?? ''}
+                  onChange={(event) =>
+                    setReferenceSessionId(event.target.value || null)
+                  }
+                >
+                  <MenuItem value="">None</MenuItem>
+                  {sessionList.map((session) => (
+                    <MenuItem key={session.id} value={session.id}>
+                      {sessionLabel(session)}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              {referenceDetail ? (
+                <Box sx={{ mt: 1 }}>
+                  <LapTable
+                    detail={referenceDetail}
+                    primary={null}
+                    reference={reference}
+                    onPrimary={() => undefined}
+                    onReference={(lap) =>
+                      setReference(
+                        lap === null ? null : { id: referenceDetail.id, lap },
+                      )
+                    }
+                  />
+                </Box>
+              ) : null}
+            </Paper>
+
+            {primaryData ? (
+              <Paper variant="outlined" sx={{ p: 1 }}>
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  sx={{ px: 1, pb: 0.5 }}
+                >
+                  <Typography variant="subtitle2">Track map</Typography>
+                  <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    value={colouring}
+                    onChange={(_, value: MapColouring | null) =>
+                      value && setColouring(value)
+                    }
+                    aria-label="Map colouring"
+                  >
+                    <ToggleButton value="inputs">Inputs</ToggleButton>
+                    <ToggleButton value="speed">Speed</ToggleButton>
+                  </ToggleButtonGroup>
+                </Stack>
+                <TelemetryTrackMap
+                  lap={primaryData}
+                  colouring={colouring}
+                  cursorIndex={cursorIndex}
+                  onCursorIndex={setCursorIndex}
+                  reference={referenceData}
+                  ghostIndex={referenceData ? ghostIndex : null}
+                />
+              </Paper>
+            ) : null}
+          </Stack>
+
           <Paper variant="outlined" sx={{ p: 1 }}>
-            <Typography variant="subtitle2" sx={{ px: 1, pb: 0.5 }}>
-              Laps
-            </Typography>
-            {detail ? (
-              <LapTable
-                detail={detail}
-                primary={primary}
-                reference={reference}
-                onPrimary={(lap) => setPrimary({ id: detail.id, lap })}
-                onReference={(lap) =>
-                  setReference(lap === null ? null : { id: detail.id, lap })
+            <Stack
+              direction="row"
+              spacing={1.5}
+              alignItems="center"
+              sx={{ px: 1, pb: 1, flexWrap: 'wrap', rowGap: 1 }}
+            >
+              {primaryData ? (
+                <Typography variant="subtitle2" data-testid="telemetry-summary">
+                  {`Lap ${primaryData.lap} · ${formatLapTime(primaryData.lapTime)}`}
+                  {referenceData
+                    ? ` vs lap ${referenceData.lap} · ${formatLapTime(referenceData.lapTime)}`
+                    : ''}
+                  {gap !== null ? ` (${formatDelta(gap)} s)` : ''}
+                </Typography>
+              ) : null}
+              <ToggleButtonGroup
+                size="small"
+                exclusive
+                value={axis}
+                onChange={(_, value: TelemetryAxis | null) =>
+                  value && setAxis(value)
                 }
-              />
-            ) : (
-              <Box sx={{ p: 2 }}>
-                {sessionId && details[sessionId]?.status === 'error' ? (
-                  <Typography variant="body2" color="error">
-                    That file could not be read.
+                aria-label="Horizontal axis"
+              >
+                <ToggleButton value="distance">Distance</ToggleButton>
+                <ToggleButton value="time">Time</ToggleButton>
+              </ToggleButtonGroup>
+              <Button
+                size="small"
+                onClick={() => zoomBy(0.5)}
+                aria-label="Zoom in"
+              >
+                Zoom +
+              </Button>
+              <Button
+                size="small"
+                onClick={() => zoomBy(2)}
+                aria-label="Zoom out"
+              >
+                Zoom −
+              </Button>
+              <Button
+                size="small"
+                onClick={() => pan(-0.5)}
+                aria-label="Pan left"
+              >
+                ◀
+              </Button>
+              <Button
+                size="small"
+                onClick={() => pan(0.5)}
+                aria-label="Pan right"
+              >
+                ▶
+              </Button>
+              <Button
+                size="small"
+                disabled={zoom === null}
+                onClick={() => setZoom(null)}
+              >
+                Reset zoom
+              </Button>
+            </Stack>
+            <Box
+              sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, px: 1, pb: 1 }}
+            >
+              {TELEMETRY_PANELS.map((panel) => (
+                <Chip
+                  key={panel.id}
+                  size="small"
+                  label={panel.label}
+                  color={enabled.has(panel.id) ? 'primary' : 'default'}
+                  variant={enabled.has(panel.id) ? 'filled' : 'outlined'}
+                  onClick={() => togglePanel(panel.id)}
+                />
+              ))}
+            </Box>
+            {primaryData ? (
+              <>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  alignItems="center"
+                  data-testid="playback-bar"
+                  sx={{ px: 1, pb: 1, flexWrap: 'wrap', rowGap: 1 }}
+                >
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={playback.playing ? playback.pause : playback.play}
+                    aria-label={
+                      playback.playing ? 'Pause replay' : 'Play replay'
+                    }
+                  >
+                    {playback.playing ? 'Pause' : 'Play'}
+                  </Button>
+                  <Slider
+                    size="small"
+                    min={0}
+                    max={lapDuration}
+                    step={0.05}
+                    value={playback.time}
+                    onChange={(_, value) => playback.seek(value as number)}
+                    aria-label="Replay position"
+                    sx={{ flex: 1, minWidth: 160 }}
+                  />
+                  <Typography
+                    variant="caption"
+                    data-testid="playback-time"
+                    sx={{ fontVariantNumeric: 'tabular-nums', minWidth: 74 }}
+                  >
+                    {`${formatLapTime(playback.time)} / ${formatLapTime(lapDuration)}`}
                   </Typography>
+                  <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    value={playback.rate}
+                    onChange={(_, value: number | null) =>
+                      value && playback.setRate(value)
+                    }
+                    aria-label="Replay speed"
+                  >
+                    {PLAYBACK_RATES.map((rate) => (
+                      <ToggleButton key={rate} value={rate}>
+                        {`${rate}×`}
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                  <Button
+                    size="small"
+                    onClick={() => navigate('/telemetry/3d')}
+                    disabled={!primaryData.world}
+                  >
+                    Open in 3D
+                  </Button>
+                  <SteeringWheel
+                    angle={wheelAngle}
+                    size={44}
+                    testId="telemetry-wheel"
+                  />
+                  <WheelSkinPicker />
+                </Stack>
+                <TelemetryChartStack
+                  primary={primaryData}
+                  reference={referenceData}
+                  axis={axis}
+                  panels={panels}
+                  domain={domain}
+                  onDomainChange={setZoom}
+                  cursorIndex={cursorIndex}
+                  onCursorIndex={setCursorIndex}
+                />
+              </>
+            ) : (
+              <Box sx={{ p: 4, textAlign: 'center' }}>
+                {primaryState?.status === 'error' ? (
+                  <Typography color="error">{primaryState.message}</Typography>
+                ) : primary ? (
+                  <CircularProgress />
                 ) : (
-                  <CircularProgress size={20} />
+                  <Typography color="text.secondary">
+                    Pick a lap to look at.
+                  </Typography>
                 )}
               </Box>
             )}
-            {detail?.bestLap != null ? (
-              <Button
-                size="small"
-                sx={{ mt: 0.5 }}
-                onClick={() => {
-                  const best = detail.laps.find(
-                    (lap) => lap.lapTime === detail.bestLap,
-                  );
-                  if (best) {
-                    setReference({ id: detail.id, lap: best.lap });
-                  }
-                }}
-              >
-                Compare with best lap
-              </Button>
-            ) : null}
           </Paper>
-
-          <Paper variant="outlined" sx={{ p: 1.5 }}>
-            <Typography variant="subtitle2" sx={{ pb: 1 }}>
-              Reference from another session
-            </Typography>
-            <FormControl size="small" fullWidth>
-              <InputLabel id="telemetry-ref-session-label">Session</InputLabel>
-              <Select
-                labelId="telemetry-ref-session-label"
-                label="Session"
-                value={referenceSessionId ?? ''}
-                onChange={(event) =>
-                  setReferenceSessionId(event.target.value || null)
-                }
-              >
-                <MenuItem value="">None</MenuItem>
-                {sessionList.map((session) => (
-                  <MenuItem key={session.id} value={session.id}>
-                    {sessionLabel(session)}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            {referenceDetail ? (
-              <Box sx={{ mt: 1 }}>
-                <LapTable
-                  detail={referenceDetail}
-                  primary={null}
-                  reference={reference}
-                  onPrimary={() => undefined}
-                  onReference={(lap) =>
-                    setReference(
-                      lap === null ? null : { id: referenceDetail.id, lap },
-                    )
-                  }
-                />
-              </Box>
-            ) : null}
-          </Paper>
-
-          {primaryData ? (
-            <Paper variant="outlined" sx={{ p: 1 }}>
-              <Stack
-                direction="row"
-                alignItems="center"
-                justifyContent="space-between"
-                sx={{ px: 1, pb: 0.5 }}
-              >
-                <Typography variant="subtitle2">Track map</Typography>
-                <ToggleButtonGroup
-                  size="small"
-                  exclusive
-                  value={colouring}
-                  onChange={(_, value: MapColouring | null) =>
-                    value && setColouring(value)
-                  }
-                  aria-label="Map colouring"
-                >
-                  <ToggleButton value="inputs">Inputs</ToggleButton>
-                  <ToggleButton value="speed">Speed</ToggleButton>
-                </ToggleButtonGroup>
-              </Stack>
-              <TelemetryTrackMap
-                lap={primaryData}
-                colouring={colouring}
-                cursorIndex={cursorIndex}
-                onCursorIndex={setCursorIndex}
-              />
-            </Paper>
-          ) : null}
-        </Stack>
-
-        <Paper variant="outlined" sx={{ p: 1 }}>
-          <Stack
-            direction="row"
-            spacing={1.5}
-            alignItems="center"
-            sx={{ px: 1, pb: 1, flexWrap: 'wrap', rowGap: 1 }}
-          >
-            {primaryData ? (
-              <Typography variant="subtitle2" data-testid="telemetry-summary">
-                {`Lap ${primaryData.lap} · ${formatLapTime(primaryData.lapTime)}`}
-                {referenceData
-                  ? ` vs lap ${referenceData.lap} · ${formatLapTime(referenceData.lapTime)}`
-                  : ''}
-                {gap !== null ? ` (${formatDelta(gap)} s)` : ''}
-              </Typography>
-            ) : null}
-            <ToggleButtonGroup
-              size="small"
-              exclusive
-              value={axis}
-              onChange={(_, value: TelemetryAxis | null) =>
-                value && setAxis(value)
-              }
-              aria-label="Horizontal axis"
-            >
-              <ToggleButton value="distance">Distance</ToggleButton>
-              <ToggleButton value="time">Time</ToggleButton>
-            </ToggleButtonGroup>
-            <Button
-              size="small"
-              onClick={() => zoomBy(0.5)}
-              aria-label="Zoom in"
-            >
-              Zoom +
-            </Button>
-            <Button
-              size="small"
-              onClick={() => zoomBy(2)}
-              aria-label="Zoom out"
-            >
-              Zoom −
-            </Button>
-            <Button
-              size="small"
-              onClick={() => pan(-0.5)}
-              aria-label="Pan left"
-            >
-              ◀
-            </Button>
-            <Button
-              size="small"
-              onClick={() => pan(0.5)}
-              aria-label="Pan right"
-            >
-              ▶
-            </Button>
-            <Button
-              size="small"
-              disabled={zoom === null}
-              onClick={() => setZoom(null)}
-            >
-              Reset zoom
-            </Button>
-          </Stack>
-          <Box
-            sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, px: 1, pb: 1 }}
-          >
-            {TELEMETRY_PANELS.map((panel) => (
-              <Chip
-                key={panel.id}
-                size="small"
-                label={panel.label}
-                color={enabled.has(panel.id) ? 'primary' : 'default'}
-                variant={enabled.has(panel.id) ? 'filled' : 'outlined'}
-                onClick={() => togglePanel(panel.id)}
-              />
-            ))}
-          </Box>
-          {primaryData ? (
-            <TelemetryChartStack
-              primary={primaryData}
-              reference={referenceData}
-              axis={axis}
-              panels={panels}
-              domain={domain}
-              onDomainChange={setZoom}
-              cursorIndex={cursorIndex}
-              onCursorIndex={setCursorIndex}
-            />
-          ) : (
-            <Box sx={{ p: 4, textAlign: 'center' }}>
-              {primaryState?.status === 'error' ? (
-                <Typography color="error">{primaryState.message}</Typography>
-              ) : primary ? (
-                <CircularProgress />
-              ) : (
-                <Typography color="text.secondary">
-                  Pick a lap to look at.
-                </Typography>
-              )}
-            </Box>
-          )}
-        </Paper>
-      </Box>
+        </Box>
+      )}
     </Box>
   );
 };

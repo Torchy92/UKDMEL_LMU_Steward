@@ -105,7 +105,8 @@ const AppRoutesShell = () => {
             <Route path="timing" element={<LiveTiming />} />
             <Route path="ukdmel" element={<LiveUkdmel />} />
           </Route>
-          <Route path="/telemetry" element={<TelemetryLabView />} />
+          {/* One element for both tabs, so the chosen laps survive switching. */}
+          <Route path="/telemetry/*" element={<TelemetryLabView />} />
           <Route path="/captured-sessions" element={<CapturedSessionsView />} />
           <Route path="/user-settings" element={<UserSettingsView />} />
         </Routes>

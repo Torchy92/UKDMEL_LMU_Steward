@@ -85,6 +85,42 @@ describe('TelemetryTrackMap', () => {
     expect(onCursor).toHaveBeenCalledWith(3);
   });
 
+  it('should draw the ghost of a reference lap where it has got to', () => {
+    render(
+      <TelemetryTrackMap
+        lap={lap()}
+        colouring="inputs"
+        cursorIndex={1}
+        onCursorIndex={jest.fn()}
+        reference={lap({ path: { x: [0, 1, 2, 2, 1], y: [0, 0, 1, 2, 2] } })}
+        ghostIndex={3}
+      />,
+    );
+
+    expect(screen.getByTestId('track-ghost')).toBeInTheDocument();
+  });
+
+  it('should draw no ghost without a reference', () => {
+    render4(lap(), 'inputs', 1);
+
+    expect(screen.queryByTestId('track-ghost')).toBeNull();
+  });
+
+  it('should draw no ghost when its index is past the reference lap', () => {
+    render(
+      <TelemetryTrackMap
+        lap={lap()}
+        colouring="inputs"
+        cursorIndex={1}
+        onCursorIndex={jest.fn()}
+        reference={lap()}
+        ghostIndex={99}
+      />,
+    );
+
+    expect(screen.queryByTestId('track-ghost')).toBeNull();
+  });
+
   it('should say so when there is no position to draw', () => {
     render4(lap({ path: { x: [], y: [] } }));
 

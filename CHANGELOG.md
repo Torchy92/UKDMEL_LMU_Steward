@@ -1,3 +1,14 @@
+## 1.9.0 (2026-12-01)
+
+### Added
+
+* **3D replay & ghost car**, on its own tab (also in the top bar as *3D Replay*) so it gets the whole window. The lap's racing line is drawn in 3D at its real height, coloured by throttle, brake and coasting or by speed. Drag to turn it, wheel to zoom, double-click to reset, and a height slider stretches the climb.
+  * **Ghost car**: choose any other lap, from this session or another, as a ghost. It runs on the same clock as your car, so you see who is ahead through every corner, and the gap to it is shown. The ghost also appears on the 2D track map.
+  * **Replay**: play, pause, scrub and run at ¼× to 4×. The cursor on every chart, the car and the ghost all follow it.
+  * **Real heights**: the game's logs carry no height, but the game's track map does. Steward stores each circuit's height profile the first time the live view or the Telemetry tab sees it with the game running there (a few tens of KB per circuit), and any lap from that circuit can be drawn in 3D afterwards. A circuit that has not been stored yet is drawn flat, and says so.
+* **Wheel skins**: the steering wheel on the live HUD and in the Telemetry tab turns with the driver's real input, in your choice of Classic round, GT (flat bottom), Formula, or Prototype / Hypercar, or a picture of your own wheel. The game ships no wheel artwork, so the built-in ones are drawn by Steward. Click the wheel on the live HUD to change it.
+* A steering angle channel, available in the Telemetry charts.
+
 ## 1.8.0 (2026-12-01)
 
 ### Added
@@ -14,7 +25,7 @@
 
 ### Not included
 
-The 3D track view, ghost car, wheel skins, multiple driver profiles and DuckDB import from the original Telemetry Lab.
+Multiple driver profiles and DuckDB import from the original Telemetry Lab. (The 3D view, ghost car and wheel skins followed in 1.9.0.)
 
 ## 1.7.1 (2026-12-01)
 

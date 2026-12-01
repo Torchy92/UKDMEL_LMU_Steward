@@ -1,5 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { CONSTANTS } from '@constants';
 import {
@@ -63,8 +64,35 @@ const lapData = (
       x: Array.from({ length: n }, (_, i) => Math.cos((i / n) * 6.28)),
       y: Array.from({ length: n }, (_, i) => Math.sin((i / n) * 6.28)),
     },
+    world: {
+      x: Array.from({ length: n }, (_, i) => 500 * Math.cos((i / n) * 6.28)),
+      y: Array.from({ length: n }, (_, i) => i),
+      z: Array.from({ length: n }, (_, i) => 500 * Math.sin((i / n) * 6.28)),
+      hasElevation: true,
+    },
   };
 };
+
+const renderView = (at = '/telemetry') =>
+  render(
+    <MemoryRouter initialEntries={[at]}>
+      <TelemetryLabView />
+    </MemoryRouter>,
+  );
+
+/** A canvas context that remembers nothing: enough for the drawing to run. */
+const fakeContext = () =>
+  ({
+    fillRect: jest.fn(),
+    beginPath: jest.fn(),
+    moveTo: jest.fn(),
+    lineTo: jest.fn(),
+    stroke: jest.fn(),
+    arc: jest.fn(),
+    fill: jest.fn(),
+    save: jest.fn(),
+    restore: jest.fn(),
+  }) as unknown as CanvasRenderingContext2D;
 
 let subscribers: Record<string, (payload: unknown) => void>;
 
@@ -106,6 +134,10 @@ const requestedLaps = () =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // jsdom has no canvas; the 3D view still has to be able to draw.
+  jest
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockImplementation(() => fakeContext() as never);
   subscribers = {};
   useApiMock.mockReturnValue({
     subscribeToApiChannel: jest.fn(
@@ -119,7 +151,7 @@ beforeEach(() => {
 
 describe('TelemetryLabView', () => {
   it('should ask for the logged sessions when it opens', () => {
-    render(<TelemetryLabView />);
+    renderView();
 
     expect(sendMessageMock).toHaveBeenCalledWith(
       CONSTANTS.API.GET_TELEMETRY_SESSIONS,
@@ -127,7 +159,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should say what is wrong when the log folder cannot be found', () => {
-    render(<TelemetryLabView />);
+    renderView();
 
     reply(CONSTANTS.API.GET_TELEMETRY_SESSIONS, {
       status: 'error',
@@ -138,7 +170,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should explain an empty folder rather than show an empty screen', () => {
-    render(<TelemetryLabView />);
+    renderView();
 
     reply(CONSTANTS.API.GET_TELEMETRY_SESSIONS, {
       status: 'success',
@@ -149,7 +181,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should open the newest session and ask for its laps', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
 
     expect(sendMessageMock).toHaveBeenCalledWith(
@@ -159,7 +191,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should open on the best lap of the session', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
 
@@ -167,7 +199,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should list each lap with its time, and say why one has none', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
 
@@ -178,7 +210,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should not offer a lap with no data to open', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
 
@@ -186,7 +218,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should draw the default channels once the lap arrives', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -200,7 +232,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should not draw a channel until it is switched on, and then should', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -215,7 +247,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should ask for another lap when it is picked, and only once', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -228,7 +260,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should compare with the best lap and show the gap between them', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -245,7 +277,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should show no delta chart without a reference', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -256,7 +288,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should read the values at the cursor off every chart', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -276,7 +308,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should zoom to a dragged stretch and reset again', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -298,7 +330,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should not zoom on a plain click', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -313,7 +345,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should switch the horizontal axis to time', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     replyLap(2, 19, 240);
@@ -326,7 +358,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should show why a lap could not be drawn', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     reply(CONSTANTS.API.GET_TELEMETRY_LAP, {
@@ -340,7 +372,7 @@ describe('TelemetryLabView', () => {
   });
 
   it('should ask again for everything on rescan', () => {
-    render(<TelemetryLabView />);
+    renderView();
     replySessions();
     replyDetail();
     sendMessageMock.mockClear();
@@ -375,5 +407,121 @@ describe('sessionLabel and defaultLap', () => {
         ],
       })?.lap,
     ).toBe(2);
+  });
+});
+
+describe('the 3D replay tab', () => {
+  const openReplay = () => {
+    renderView('/telemetry/3d');
+    replySessions();
+    replyDetail();
+    replyLap(2, 19, 240);
+  };
+
+  it('should open on its own tab with a large 3D view of the best lap', () => {
+    openReplay();
+
+    expect(screen.getByTestId('three-d-replay')).toBeInTheDocument();
+    expect(screen.getByTestId('telemetry-track-3d')).toBeInTheDocument();
+    expect(screen.queryByTestId('telemetry-lab-grid')).toBeNull();
+  });
+
+  it('should keep the chosen lap when switching between the tabs', () => {
+    openReplay();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Analysis' }));
+
+    expect(screen.getByTestId('telemetry-summary')).toHaveTextContent('Lap 2');
+    expect(screen.queryByTestId('three-d-replay')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: '3D replay & ghost' }));
+
+    expect(screen.getByTestId('three-d-replay')).toBeInTheDocument();
+  });
+
+  it('should open the 3D tab from the analysis tab', () => {
+    renderView();
+    replySessions();
+    replyDetail();
+    replyLap(2, 19, 240);
+
+    fireEvent.click(screen.getByText('Open in 3D'));
+
+    expect(screen.getByTestId('three-d-replay')).toBeInTheDocument();
+  });
+
+  it('should show no ghost until a reference lap is chosen', () => {
+    openReplay();
+
+    expect(screen.queryByTestId('replay-gap')).toBeNull();
+  });
+
+  it('should show the gap to the ghost once there is one', () => {
+    openReplay();
+    fireEvent.click(screen.getByText('Ghost = best lap'));
+    replyLap(2, 19, 240);
+
+    // The lap and its ghost are the same lap here, so the gap is nil.
+    expect(screen.getByTestId('replay-gap')).toHaveTextContent('+0.000');
+  });
+
+  it('should run the replay and move the cursor with it', () => {
+    jest.useFakeTimers();
+    openReplay();
+
+    fireEvent.click(screen.getByLabelText('Play 3D replay'));
+    act(() => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    expect(screen.getByLabelText('Pause 3D replay')).toBeInTheDocument();
+    // The chart cursor follows the playhead, five seconds into a 19 s lap.
+    expect(screen.getAllByTestId('telemetry-cursor').length).toBeGreaterThan(0);
+    jest.useRealTimers();
+  });
+
+  it('should pause the replay', () => {
+    jest.useFakeTimers();
+    openReplay();
+    fireEvent.click(screen.getByLabelText('Play 3D replay'));
+
+    fireEvent.click(screen.getByLabelText('Pause 3D replay'));
+
+    expect(screen.getByLabelText('Play 3D replay')).toBeInTheDocument();
+    jest.useRealTimers();
+  });
+
+  it('should draw the steering wheel from the logged wheel angle', () => {
+    renderView('/telemetry/3d');
+    replySessions();
+    replyDetail();
+    const lap = lapData(2, 19, 240);
+    lap.channels.wheelAngle = lap.time.map(() => 90);
+    reply(CONSTANTS.API.GET_TELEMETRY_LAP, {
+      status: 'success',
+      id: ID,
+      lap: 2,
+      data: lap,
+    });
+
+    expect(screen.getByTestId('replay-wheel').getAttribute('transform')).toBe(
+      'rotate(90)',
+    );
+  });
+
+  it('should say when a lap has no position to draw in 3D', () => {
+    renderView('/telemetry/3d');
+    replySessions();
+    replyDetail();
+    const lap = lapData(2, 19, 240);
+    delete lap.world;
+    reply(CONSTANTS.API.GET_TELEMETRY_LAP, {
+      status: 'success',
+      id: ID,
+      lap: 2,
+      data: lap,
+    });
+
+    expect(screen.queryByTestId('telemetry-track-3d')).toBeNull();
   });
 });

@@ -10,6 +10,9 @@ interface TelemetryTrackMapProps {
   colouring: MapColouring;
   cursorIndex: number | null;
   onCursorIndex: (index: number | null) => void;
+  /** A reference lap, and where its ghost is on it, drawn as a ring. */
+  reference?: TelemetryLapData;
+  ghostIndex?: number | null;
 }
 
 const SIZE = 400;
@@ -27,6 +30,8 @@ export const TelemetryTrackMap: React.FC<TelemetryTrackMapProps> = ({
   colouring,
   cursorIndex,
   onCursorIndex,
+  reference,
+  ghostIndex,
 }) => {
   const theme = useTheme();
   const { x, y } = lap.path;
@@ -48,12 +53,14 @@ export const TelemetryTrackMap: React.FC<TelemetryTrackMapProps> = ({
     );
     const offsetX = (SIZE - (maxX - minX) * scale) / 2;
     const offsetY = (SIZE - (maxY - minY) * scale) / 2;
+    // North up: a larger latitude is further up the screen.
+    const toScreen = (px: number, py: number): [number, number] => [
+      offsetX + (px - minX) * scale,
+      SIZE - (offsetY + (py - minY) * scale),
+    ];
     return {
-      // North up: a larger latitude is further up the screen.
-      points: x.map((value, i): [number, number] => [
-        offsetX + (value - minX) * scale,
-        SIZE - (offsetY + (y[i] - minY) * scale),
-      ]),
+      toScreen,
+      points: x.map((value, i): [number, number] => toScreen(value, y[i])),
     };
   }, [x, y]);
 
@@ -67,7 +74,14 @@ export const TelemetryTrackMap: React.FC<TelemetryTrackMapProps> = ({
     );
   }
 
-  const { points } = projected;
+  const { points, toScreen } = projected;
+  const ghost =
+    reference && ghostIndex !== null && ghostIndex !== undefined
+      ? toScreen(
+          reference.path.x[ghostIndex] ?? Number.NaN,
+          reference.path.y[ghostIndex] ?? Number.NaN,
+        )
+      : null;
   const segments = points.slice(1).map((point, i) => {
     const [x1, y1] = points[i];
     const colour =
@@ -122,6 +136,18 @@ export const TelemetryTrackMap: React.FC<TelemetryTrackMapProps> = ({
           stroke={theme.palette.text.primary}
           strokeWidth={2}
         />
+        {ghost && Number.isFinite(ghost[0]) && Number.isFinite(ghost[1]) ? (
+          <circle
+            data-testid="track-ghost"
+            cx={ghost[0]}
+            cy={ghost[1]}
+            r={7}
+            fill="none"
+            stroke="#FFB74D"
+            strokeWidth={3}
+            strokeDasharray="3 2"
+          />
+        ) : null}
         {marker ? (
           <circle
             data-testid="track-cursor"
