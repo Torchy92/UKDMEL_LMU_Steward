@@ -1,10 +1,4 @@
-import path from 'path';
-import { app } from 'electron';
 import { CONSTANTS } from '@constants';
-import {
-  extractHeightPoints,
-  saveTrackHeights,
-} from './telemetry-lab/track-heights';
 
 const toErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
@@ -120,40 +114,6 @@ export const getStandingsHistory = async (event: Electron.IpcMainEvent) => {
  * loaded in that app run: 200 OK, 107 KB, a flat array of `{ type, x, y, z }`
  * in the same world space as the standings rows' `posX`/`posZ`.
  */
-/** Circuits whose heights have been stored this run; one write each is enough. */
-const rememberedTracks = new Set<string>();
-
-/**
- * Keep the circuit's heights for the telemetry screen. The track map is the
- * only place the game gives a height, and only while it is loaded, so every
- * circuit the live view shows is stored the first time it is seen. Never
- * throws and never delays the reply it follows.
- */
-const rememberTrackHeights = async (trackMap: unknown): Promise<void> => {
-  try {
-    const response = await fetch(
-      `${CONSTANTS.LMU_API_BASE_URL}/rest/watch/sessionInfo`,
-    );
-    const info = response.ok
-      ? ((await response.json()) as { trackName?: unknown })
-      : null;
-    const name = typeof info?.trackName === 'string' ? info.trackName : '';
-    if (!name || rememberedTracks.has(name)) {
-      return;
-    }
-    const saved = await saveTrackHeights(
-      path.join(app.getPath('userData'), 'track-heights'),
-      name,
-      extractHeightPoints(trackMap),
-    );
-    if (saved) {
-      rememberedTracks.add(name);
-    }
-  } catch {
-    // A convenience on top of a reply that has already been sent.
-  }
-};
-
 const fetchTrackMap = async (
   event: Electron.IpcMainEvent,
   replyChannel: string,
@@ -171,8 +131,6 @@ const fetchTrackMap = async (
     }
     const data = await response.json();
     event.reply(replyChannel, { status: 'success', data });
-    // Deliberately not awaited: the reply has gone, and this must not delay it.
-    rememberTrackHeights(data).catch(() => undefined);
   } catch (error: unknown) {
     event.reply(replyChannel, {
       status: 'error',

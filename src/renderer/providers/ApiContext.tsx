@@ -985,16 +985,6 @@ export const ApiProvider: React.FC<{ children: React.ReactNode }> = ({
       [CONSTANTS.API.GET_MANUFACTURER_BADGES]: createHandler(
         CONSTANTS.API.GET_MANUFACTURER_BADGES,
       ),
-      // Logged telemetry, owned by the telemetry analysis screen.
-      [CONSTANTS.API.GET_TELEMETRY_SESSIONS]: createHandler(
-        CONSTANTS.API.GET_TELEMETRY_SESSIONS,
-      ),
-      [CONSTANTS.API.GET_TELEMETRY_SESSION]: createHandler(
-        CONSTANTS.API.GET_TELEMETRY_SESSION,
-      ),
-      [CONSTANTS.API.GET_TELEMETRY_LAP]: createHandler(
-        CONSTANTS.API.GET_TELEMETRY_LAP,
-      ),
       // Which modules are out in their own windows. Owned by `PopOutProvider`;
       // both channels carry the same list, one on request and one pushed.
       [CONSTANTS.API.GET_POPOUTS]: createHandler(CONSTANTS.API.GET_POPOUTS),

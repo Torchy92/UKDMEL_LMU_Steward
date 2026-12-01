@@ -124,14 +124,6 @@ export const CONSTANTS = {
      * the makers' marks, so the app reads them where they already are.
      */
     GET_MANUFACTURER_BADGES: 'get.manufacturer-badges',
-    /**
-     * The stints the game has logged to its `LOG` folder as MoTeC `.ld` files,
-     * the laps of one of them, and one lap's data on a distance axis. The
-     * telemetry analysis screen is built on these.
-     */
-    GET_TELEMETRY_SESSIONS: 'get.telemetry-sessions',
-    GET_TELEMETRY_SESSION: 'get.telemetry-session',
-    GET_TELEMETRY_LAP: 'get.telemetry-lap',
     POST_POPOUT_OPEN: 'post.popout-open',
     POST_POPOUT_CLOSE: 'post.popout-close',
     GET_POPOUTS: 'get.popouts',

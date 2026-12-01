@@ -134,11 +134,6 @@ import {
   postSelectLmuExecutable,
   postSelectLmuReplayDirectory,
 } from './api/lmu-launch';
-import {
-  getTelemetryLap,
-  getTelemetrySession,
-  getTelemetrySessions,
-} from './api/telemetry-lab/handlers';
 import { isDevModeEnabled, replyWithMockData } from './api/mock-api-data';
 import { getLocalDataDebugInfo } from './storage/local-data-store';
 
@@ -245,14 +240,6 @@ const CHANNEL_CALLBACK_HANDLERS: Partial<
   [CONSTANTS.API.GET_MANUFACTURER_BADGES]: withEventOnly(
     getManufacturerBadgesHandler,
   ),
-  [CONSTANTS.API.GET_TELEMETRY_SESSIONS]: withEventOnly(getTelemetrySessions),
-  [CONSTANTS.API.GET_TELEMETRY_SESSION]: withEventAndData<{ id?: unknown }>(
-    getTelemetrySession,
-  ),
-  [CONSTANTS.API.GET_TELEMETRY_LAP]: withEventAndData<{
-    id?: unknown;
-    lap?: unknown;
-  }>(getTelemetryLap),
   [CONSTANTS.API.GET_POPOUTS]: withEventOnly(getPopOuts),
   [CONSTANTS.API.POST_POPOUT_OPEN]: withEventAndData<{
     id?: unknown;

@@ -23,7 +23,7 @@ import { LiveOverview } from './views/Live/LiveOverview';
 import { LiveIncidents } from './views/Live/LiveIncidents';
 import { LiveTiming } from './views/Live/LiveTiming';
 import { LiveUkdmel } from './views/Live/LiveUkdmel';
-import { TelemetryLabView } from './views/TelemetryLab';
+import { Live3D } from './views/Live/Live3D';
 import { CapturedSessionsView } from './views/CapturedSessions';
 import { DriverDashboardView } from './views/DriverDashboard';
 import { UserSettingsView } from './views/UserSettings';
@@ -104,9 +104,8 @@ const AppRoutesShell = () => {
             <Route path="incidents" element={<LiveIncidents />} />
             <Route path="timing" element={<LiveTiming />} />
             <Route path="ukdmel" element={<LiveUkdmel />} />
+            <Route path="3d" element={<Live3D />} />
           </Route>
-          {/* One element for both tabs, so the chosen laps survive switching. */}
-          <Route path="/telemetry/*" element={<TelemetryLabView />} />
           <Route path="/captured-sessions" element={<CapturedSessionsView />} />
           <Route path="/user-settings" element={<UserSettingsView />} />
         </Routes>
