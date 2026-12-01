@@ -270,13 +270,12 @@ describe('3D incident replay in the live view', () => {
 });
 
 describe('the live rail', () => {
-  it('should have the telemetry and 3D replay sections', () => {
+  it('should have a live 3D section', () => {
     renderLive();
 
     const rail = screen.getByRole('navigation', {
       name: 'Live session sections',
     });
-    expect(rail).toHaveTextContent('Telemetry');
-    expect(rail).toHaveTextContent('3D Replay');
+    expect(rail).toHaveTextContent('3D');
   });
 });

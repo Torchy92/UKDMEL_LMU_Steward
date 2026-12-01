@@ -67,14 +67,19 @@ export interface IncidentSceneInput {
 }
 
 /** The footprint of a car on the ground, as four points, facing its heading. */
-export const carFootprint = (state: CarState, floor: number): Vec3[] => {
+export const carFootprint = (
+  state: CarState,
+  floor: number,
+  /** How much larger than life to draw it; 1 is true size. */
+  scale = 1,
+): Vec3[] => {
   const forward = { x: Math.sin(state.heading), z: Math.cos(state.heading) };
   const side = { x: forward.z, z: -forward.x };
   const base = { x: state.x, y: state.y - floor, z: state.z };
   const at = (ahead: number, across: number): Vec3 => ({
-    x: base.x + forward.x * ahead + side.x * across,
+    x: base.x + (forward.x * ahead + side.x * across) * scale,
     y: base.y,
-    z: base.z + forward.z * ahead + side.z * across,
+    z: base.z + (forward.z * ahead + side.z * across) * scale,
   });
   return [
     at(NOSE, 0),

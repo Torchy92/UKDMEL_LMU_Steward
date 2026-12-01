@@ -68,7 +68,7 @@ const PIT_PATH_MAX_GAP = 40;
  * the map use the same class colours as every badge in the app rather than a
  * second palette that drifts.
  */
-const resolvePaletteColor = (theme: Theme, token: string): string => {
+export const resolvePaletteColor = (theme: Theme, token: string): string => {
   if (!token.includes('.')) {
     return token;
   }

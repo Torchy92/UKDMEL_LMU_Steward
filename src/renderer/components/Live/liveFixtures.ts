@@ -372,6 +372,12 @@ export interface LiveStanding {
    * there is nothing to compare.
    */
   interval: string;
+  /**
+   * How far into the lap this car is now, in seconds. Absent before the lap has
+   * started (the game counts negative into the start) and when the game did not
+   * say, so a car in the garage reads `—` rather than a negative time.
+   */
+  currentLapSeconds?: number;
   lastLap: string;
   /** The same time as a number, for the session-best/personal-best comparison. */
   lastLapSeconds?: number;

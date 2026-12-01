@@ -572,6 +572,32 @@ describe('buildStandings timing', () => {
     timeBehindNext: 0.653,
   });
 
+  it('should carry how far into the lap a car is', () => {
+    const [standing] = buildStandings(
+      [{ ...leader, timeIntoLap: 44.2 }],
+      [],
+      'RACE',
+    );
+
+    expect(standing.currentLapSeconds).toBe(44.2);
+  });
+
+  it('should show no lap clock before the start line, where the game counts negative', () => {
+    const [standing] = buildStandings(
+      [{ ...leader, timeIntoLap: -19.6 }],
+      [],
+      'RACE',
+    );
+
+    expect(standing.currentLapSeconds).toBeUndefined();
+  });
+
+  it('should show no lap clock when the game did not say', () => {
+    const [standing] = buildStandings([leader], [], 'RACE');
+
+    expect(standing.currentLapSeconds).toBeUndefined();
+  });
+
   it('should split the last lap into three sectors that add up', () => {
     const [standing] = buildStandings([leader], [], 'RACE');
 

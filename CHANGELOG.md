@@ -1,3 +1,17 @@
+## 1.11.0 (2026-12-01)
+
+### Added
+
+* **Live 3D** (the *3D* section in the live side rail): a moving 3D map of the session, in the live view like the track map. Every car the game gives a position for is on the circuit at its real height, drawn as a translucent ghost. The car in focus is solid, with its speed and gear on it, a trail behind it coloured by throttle and brake, and a telemetry panel over the map: steering wheel (in your chosen skin), pedals, rev bar, gear, speed, G-force, tyre temperatures and fuel.
+  * Cameras: **Follow** the car, **Chase** it from behind, look straight down (**Top**), or see the whole **Circuit**. Drag to turn, wheel to zoom, and a height slider stretches the climb.
+  * Click any car on the map to put the camera and the telemetry on it; it follows whoever is in focus.
+  * Heights come from the game's own track map, so there is nothing to record or store.
+* **Current lap time** column in Timing, and the overall leader's lap clock in the Timing header (*Leader lap 1:23.5*). It reads `—` before a car's lap has started.
+
+### Removed
+
+* The logged-lap **Telemetry** tab (reading the game's `.ld` files), its lap comparison and delta, and the lap-replay **3D Replay & ghost** tab, as asked: everything is the live view of the car in focus now, with no reference laps. Wheel skins, the live HUD, the Follow map and the incident 3D replay stay.
+
 ## 1.10.0 (2026-12-01)
 
 ### Added

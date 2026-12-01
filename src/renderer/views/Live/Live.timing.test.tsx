@@ -135,6 +135,82 @@ const renderLive = (at = '/live/timing') =>
 const header = () => screen.getByLabelText('Session information');
 const row = (slotId: number) => screen.getByTestId(`timing-row-slot-${slotId}`);
 
+describe('the lap clock', () => {
+  const withClocks = () =>
+    mockPoll({}, [
+      captureDriver({ slotId: 1, place: 1, timeIntoLap: 83.46 }),
+      captureDriver({
+        slotId: 2,
+        place: 2,
+        timeIntoLap: 12.04,
+        timeBehindLeader: 0.653,
+        timeBehindNext: 0.653,
+      }),
+      // In the garage: the game counts negative into the start.
+      captureDriver({
+        slotId: 3,
+        place: 3,
+        vehicleClass: 'LMGT3',
+        timeIntoLap: -19.6,
+      }),
+    ]);
+
+  it('should have a Current column', () => {
+    renderLive();
+
+    // The header carries a tooltip, which becomes its accessible name.
+    expect(screen.getByText('Current')).toBeInTheDocument();
+  });
+
+  it('should show how far into the lap each car is, to a tenth', () => {
+    withClocks();
+    renderLive();
+
+    expect(within(row(1)).getByText('1:23.5')).toBeInTheDocument();
+    expect(within(row(2)).getByText('0:12.0')).toBeInTheDocument();
+  });
+
+  it('should show a dash rather than a negative time for a car not yet on its lap', () => {
+    withClocks();
+    renderLive();
+
+    expect(within(row(3)).queryByText(/^-/)).not.toBeInTheDocument();
+    expect(within(row(3)).getAllByText('—').length).toBeGreaterThan(0);
+  });
+
+  it('should show the leader’s lap clock in the timing header', () => {
+    withClocks();
+    renderLive();
+
+    expect(screen.getByTestId('leader-current-lap')).toHaveTextContent(
+      'Leader lap 1:23.5',
+    );
+  });
+
+  it('should show a dash for the leader when the game has not said', () => {
+    renderLive();
+
+    expect(screen.getByTestId('leader-current-lap')).toHaveTextContent(
+      'Leader lap —',
+    );
+  });
+
+  it('should keep showing the overall leader’s clock whatever class is filtered', () => {
+    withClocks();
+    renderLive();
+
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Car class' })).getByText(
+        'GT3 1',
+      ),
+    );
+
+    expect(screen.getByTestId('leader-current-lap')).toHaveTextContent(
+      'Leader lap 1:23.5',
+    );
+  });
+});
+
 describe('live session header', () => {
   it('should show the session conditions the sidecar reported', () => {
     mockPoll({

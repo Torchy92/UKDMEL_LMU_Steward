@@ -76,6 +76,16 @@ const toneFor = (
 const formatSector = (seconds?: number): string =>
   seconds === undefined ? ABSENT : seconds.toFixed(3);
 
+/** `1:23.4`, to a tenth: a running clock does not need the thousandths. */
+export const formatCurrentLap = (seconds?: number): string => {
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) {
+    return ABSENT;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds - minutes * 60;
+  return `${minutes}:${rest.toFixed(1).padStart(4, '0')}`;
+};
+
 const pitStatusColor: Record<LivePitStatus, string> = {
   TRK: 'text.secondary',
   PIT: 'warning.main',
@@ -241,6 +251,22 @@ const LiveTimingTableComponent: React.FC<LiveTimingTableProps> = ({
         <Typography variant="subtitle2" fontWeight={700}>
           Timing
         </Typography>
+        {/*
+          The leader's lap clock, in the header where it can be read without
+          finding the row. Overall leader, whatever class filter is on: the
+          filter narrows the table, not who is leading.
+        */}
+        {standings[0] ? (
+          <Tooltip title="How far into the current lap the overall leader is.">
+            <Chip
+              size="small"
+              variant="outlined"
+              data-testid="leader-current-lap"
+              label={`Leader lap ${formatCurrentLap(standings[0].currentLapSeconds)}`}
+              sx={{ height: 20, fontSize: 11, fontFamily: 'monospace' }}
+            />
+          </Tooltip>
+        ) : null}
         <Box sx={{ flex: 1 }} />
         {/*
           The legend is not decoration. Both colours mean something specific and
@@ -280,7 +306,7 @@ const LiveTimingTableComponent: React.FC<LiveTimingTableProps> = ({
           size="small"
           stickyHeader
           sx={{
-            minWidth: 940,
+            minWidth: 1020,
             '& .MuiTableCell-stickyHeader': {
               backgroundColor: 'background.paper',
             },
@@ -297,6 +323,9 @@ const LiveTimingTableComponent: React.FC<LiveTimingTableProps> = ({
               </Tooltip>
               <Tooltip title={intervalHint}>
                 <TableCell>Int</TableCell>
+              </Tooltip>
+              <Tooltip title="How far into the lap each car is right now.">
+                <TableCell>Current</TableCell>
               </Tooltip>
               <TableCell>Last</TableCell>
               <TableCell>S1</TableCell>
@@ -361,6 +390,10 @@ const LiveTimingTableComponent: React.FC<LiveTimingTableProps> = ({
                 </TableCell>
                 <TimedCell label={standing.gapToLeader} tone="plain" />
                 <TimedCell label={standing.interval} tone="plain" />
+                <TimedCell
+                  label={formatCurrentLap(standing.currentLapSeconds)}
+                  tone="plain"
+                />
                 <TimedCell
                   label={standing.lastLap}
                   tone={toneFor(

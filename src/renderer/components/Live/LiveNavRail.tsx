@@ -10,7 +10,6 @@ import {
 } from '@mui/material';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined';
-import ShowChartIcon from '@mui/icons-material/ShowChart';
 import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import ThreeDRotationIcon from '@mui/icons-material/ThreeDRotation';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
@@ -58,16 +57,10 @@ export const LIVE_NAV_ITEMS: LiveNavItem[] = [
     hint: 'Flags, sector yellows, cars in trouble and car state',
   },
   {
-    to: '/telemetry',
-    label: 'Telemetry',
-    icon: <ShowChartIcon fontSize="small" />,
-    hint: 'Analyse logged laps: charts, lap comparison and delta',
-  },
-  {
-    to: '/telemetry/3d',
-    label: '3D Replay',
+    to: '/live/3d',
+    label: '3D',
     icon: <ThreeDRotationIcon fontSize="small" />,
-    hint: '3D replay of a lap with a ghost car',
+    hint: 'A live 3D map of every car, with telemetry on the car in focus',
   },
 ];
 
@@ -77,10 +70,7 @@ export const LIVE_NAV_ITEMS: LiveNavItem[] = [
  */
 const isCurrent = (pathname: string, to: string): boolean => {
   const current = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  // `/telemetry` has a sibling beneath it, `/telemetry/3d`, with its own entry.
-  return to === '/live' || to === '/telemetry'
-    ? current === to
-    : current.startsWith(to);
+  return to === '/live' ? current === '/live' : current.startsWith(to);
 };
 
 interface LiveNavRailProps {

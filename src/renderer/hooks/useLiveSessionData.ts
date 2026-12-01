@@ -378,6 +378,11 @@ export const buildStandings = (
             index === 0 ? undefined : bestLapSeconds,
             heldTime(ordered[index - 1]?.bestLapTime),
           ),
+      /*
+        The lap clock. `timeIntoLap` runs negative before the start line, which
+        is no lap time at all, so only a positive reading is a current lap.
+      */
+      currentLapSeconds: heldTime(driver.timeIntoLap),
       lastLap: formatLapTime(driver.lastLapTime),
       lastLapSeconds: heldTime(driver.lastLapTime),
       lastSectors: splitSectors(
